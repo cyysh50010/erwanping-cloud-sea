@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="zh-Hant-TW">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>二萬平雲海</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="./style.css">
+  <script type="module" src="./js/main.js"></script>
+</head>
+<body>
+  <canvas aria-label="二萬平觀景台。拖曳環視山景，滾動滑鼠滾輪或雙指捏合調整視野角。"></canvas>
+  <div class="loading" role="status">
+    <svg viewBox="0 0 120 40" width="120" height="40" aria-hidden="true">
+      <path d="M2 34 24 18 35 24 57 5 84 31 98 23 118 34M35 24 46 31M66 14 72 10 97 32"/>
+    </svg>
+    <strong>二萬平雲海</strong>
+    <span>正在載入地形…</span>
+  </div>
+  <button class="sources-link" aria-haspopup="dialog" aria-controls="sources" hidden>
+    <svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true">
+      <circle cx="10" cy="10" r="8"/><path d="M10 9v5M10 6v.3"/>
+    </svg>
+    資料來源
+  </button>
+  <dialog id="sources" aria-labelledby="sources-title">
+    <form method="dialog"><button aria-label="關閉資料來源" autofocus>×</button></form>
+    <h1 id="sources-title">資料來源與授權</h1>
+    <section>
+      <h2>地形資料</h2>
+      <p>Mapzen Terrain Tiles</p>
+      <p>由 AWS 開放資料平台提供。使用 Terrarium 第 12 級圖磚，轉換為以二萬平觀景台為中心的高程圖。</p>
+      <p class="credit" lang="en"></p>
+    </section>
+    <section>
+      <h2>3D 繪圖</h2>
+      <p>three.js 0.187.0 · MIT 授權</p>
+      <p lang="en">Copyright © 2010-2026 three.js authors</p>
+      <details>
+        <summary>查看 MIT 授權全文</summary>
+        <pre lang="en"></pre>
+      </details>
+    </section>
+  </dialog>
+  <p role="alert" hidden>無法顯示地形，請確認瀏覽器支援 WebGL 2，並從本機網站重新載入。</p>
+</body>
+</html>

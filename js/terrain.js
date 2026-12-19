@@ -1,0 +1,145 @@
+import * as THREE from '../vendor/three/three.module.js';
+
+export const layers = [
+  { radius: 4000, step: 40 },
+  { radius: 15000, step: 120 },
+  { radius: 20000, step: 480 },
+];
+
+export function createTerrain({ meta, height }, grid = layers) {
+  const radius = Math.min(meta.radius, grid.at(-1).radius);
+  const positions = [], normals = [], indices = [];
+  const vertices = new Map();
+  const key = (x, z) => (x + radius) * (radius * 2 + 1) + z + radius;
+
+  // Share positions and normals across cells of every size.
+  function vertex(x, z) {
+    const id = key(x, z);
+    if (vertices.has(id)) return vertices.get(id);
+    const index = positions.length / 3;
+    vertices.set(id, index);
+    positions.push(x, height(x, z), z);
+    normals.push(height(x - 20, z) - height(x + 20, z), 40,
+                 height(x, z - 20) - height(x, z + 20));
+    return index;
+  }
+
+  // Split any cell touching a finer band, including cells crossing 4 or 15 km.
+  const cells = [];
+  function visit(x, z, level) {
+    const { step } = grid[level];
+    const nearest = Math.hypot(Math.max(0, x, -x - step), Math.max(0, z, -z - step));
+    if (nearest >= radius) return;
+    const inner = grid[level - 1];
+    if (inner && nearest < inner.radius) {
+      for (let dz = 0; dz < step; dz += inner.step) {
+        for (let dx = 0; dx < step; dx += inner.step) visit(x + dx, z + dz, level - 1);
+      }
+      return;
+    }
+    const x0 = Math.max(-radius, x), x1 = Math.min(radius, x + step);
+    const z0 = Math.max(-radius, z), z1 = Math.min(radius, z + step);
+    cells.push({
+      corners: [vertex(x0, z0), vertex(x0, z1), vertex(x1, z1), vertex(x1, z0)],
+      divisions: inner ? step / inner.step : 1,
+    });
+  }
+  const outer = grid.at(-1).step;
+  const extent = Math.ceil(radius / outer) * outer;
+  for (let z = -extent; z < extent; z += outer) {
+    for (let x = -extent; x < extent; x += outer) visit(x, z, grid.length - 1);
+  }
+
+  // Where a coarse edge meets a finer one, include every existing edge vertex
+  // in a triangle fan. Regular cells retain the original two triangles.
+  for (const { corners, divisions } of cells) {
+    const [a, b, c, d] = corners;
+    const border = [];
+    for (let side = 0; side < 4; side++) {
+      const u = corners[side], v = corners[(side + 1) % 4];
+      border.push(u);
+      for (let i = 1; i < divisions; i++) {
+        const x = positions[u * 3] + (positions[v * 3] - positions[u * 3]) * i / divisions;
+        const z = positions[u * 3 + 2] + (positions[v * 3 + 2] - positions[u * 3 + 2]) * i / divisions;
+        const mid = vertices.get(key(x, z));
+        if (mid !== undefined) border.push(mid);
+      }
+    }
+    if (border.length === 4) {
+      indices.push(a, b, d, d, b, c);
+    } else {
+      const center = vertex((positions[a * 3] + positions[c * 3]) / 2,
+                            (positions[a * 3 + 2] + positions[c * 3 + 2]) / 2);
+      for (let i = 0; i < border.length; i++) {
+        indices.push(center, border[i], border[(i + 1) % border.length]);
+      }
+    }
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geometry.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
+  geometry.setIndex(indices);
+  return new THREE.Mesh(geometry, groundMaterial(radius));
+}
+
+// A repeatable, mipmapped grain keeps the nearest ground from looking flat.
+function grainTexture() {
+  const size = 256;
+  const pixels = new Uint8Array(size * size);
+  let seed = 187;
+  for (let i = 0; i < pixels.length; i++) {
+    seed = (Math.imul(1664525, seed) + 1013904223) >>> 0;
+    pixels[i] = seed >>> 24;
+  }
+  const texture = new THREE.DataTexture(pixels, size, size, THREE.RedFormat);
+  texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
+  texture.magFilter = THREE.LinearFilter;
+  texture.minFilter = THREE.LinearMipmapLinearFilter;
+  texture.generateMipmaps = true;
+  texture.needsUpdate = true;
+  return texture;
+}
+
+function groundMaterial(radius) {
+  return new THREE.ShaderMaterial({
+    uniforms: { radius: { value: radius }, grain: { value: grainTexture() } },
+    vertexShader: `
+      varying vec3 p;
+      varying vec3 n;
+      void main() {
+        p = position;
+        n = normalize(normal);
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.);
+      }
+    `,
+    fragmentShader: `
+      uniform sampler2D grain;
+      uniform float radius;
+      varying vec3 p;
+      varying vec3 n;
+
+      void main() {
+        if (dot(p.xz, p.xz) > radius * radius) discard;
+        vec3 up = normalize(n);
+        vec2 uv = p.xz + p.y * vec2(0.2, 0.45);
+        float mottling = texture2D(grain, uv / 1900.).r * 0.42
+                       + texture2D(grain, uv / 310.).r * 0.35
+                       + texture2D(grain, uv / 39.).r * 0.23;
+        float detail = texture2D(grain, uv / 7.).r - 0.5;
+        float pine = smoothstep(900., 2700., p.y + (mottling - 0.5) * 1600.);
+        vec3 forest = mix(vec3(0.105, 0.255, 0.135), vec3(0.026, 0.115, 0.099), pine);
+        float rock = smoothstep(0.21, 0.48, 1. - up.y + 0.15 * (mottling - 0.5));
+        vec3 base = mix(forest, vec3(0.27, 0.27, 0.245), rock);
+        float light = max(0., dot(up, normalize(vec3(-0.85, 0.58, 0.5))));
+        vec3 tint = vec3(0.28, 0.37, 0.46) + light * vec3(1.14, 0.95, 0.62);
+        vec3 ground = base * tint * (0.43 + 1.14 * mottling + 0.35 * detail);
+        float distanceKm = length(p.xz) * 0.001;
+        float transmission = exp(-0.125 * distanceKm);
+        vec3 air = mix(vec3(0.16, 0.29, 0.40), vec3(0.55, 0.67, 0.76),
+                       smoothstep(0.0, 19.0, distanceKm));
+        gl_FragColor = vec4(mix(air, ground, transmission), 1.);
+        #include <colorspace_fragment>
+      }
+    `,
+  });
+}

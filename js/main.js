@@ -1,0 +1,89 @@
+import * as THREE from '../vendor/three/three.module.js';
+import { viewpoint, verticalFov } from './config.js';
+import { decodeTerrain, eyePosition } from './geo.js';
+import { createTerrain } from './terrain.js';
+import { View, attachControls, direction } from './controls.js';
+import { createDebug } from './debug.js';
+import { selectQuality, frameGate } from './quality.js';
+import { revealScene } from './ui.js';
+
+async function load(path) {
+  const response = await fetch(new URL(path, import.meta.url));
+  if (!response.ok) throw new Error(path + ' HTTP ' + response.status);
+  return response;
+}
+
+async function start() {
+  const canvas = document.querySelector('canvas');
+  const params = new URLSearchParams(location.search);
+  const quality = selectQuality(params.get('quality'), window.innerWidth, navigator.maxTouchPoints > 0);
+  const canRender = frameGate(quality.fps);
+  const [metadata, binary] = await Promise.all([
+    load('../data/terrain.json').then(r => r.json()),
+    load('../data/terrain.bin').then(r => r.arrayBuffer()),
+  ]);
+  const field = decodeTerrain(metadata, new Uint8Array(binary));
+  const renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true });
+  renderer.setPixelRatio(quality.scale);
+  const scene = new THREE.Scene();
+  scene.add(createTerrain(field, quality.grid));
+  const eye = eyePosition(field, viewpoint);
+  const camera = new THREE.PerspectiveCamera(verticalFov, 1, 0.25, metadata.radius + 1000);
+  camera.position.set(eye.x, eye.y, eye.z);
+
+  const view = new View();
+  const dragging = attachControls(canvas, view, invalidate);
+  const debug = params.get('debug') === '1'
+    ? createDebug(view, eye, metadata.radius, invalidate, quality) : null;
+  let firstFrame = true;
+  let pending = false;
+  let previous = 0;
+  function invalidate() {
+    if (pending) return;
+    pending = true;
+    previous = performance.now();
+    requestAnimationFrame(draw);
+  }
+  function draw(now) {
+    if (!canRender(now)) {
+      requestAnimationFrame(draw);
+      return;
+    }
+    pending = false;
+    const gliding = !dragging() && view.advance(Math.max(0, now - previous));
+    previous = now;
+    if (camera.fov !== view.fov) {
+      camera.fov = view.fov;
+      camera.updateProjectionMatrix();
+    }
+    const d = direction(view.bearing, view.pitch);
+    camera.lookAt(eye.x + d.x, eye.y + d.y, eye.z + d.z);
+    renderer.render(scene, camera);
+    if (firstFrame) {
+      firstFrame = false;
+      requestAnimationFrame(() => revealScene(metadata));
+    }
+    if (debug) debug(now);
+    if (debug || gliding) {
+      pending = true;
+      requestAnimationFrame(draw);
+    }
+  }
+  function resize() {
+    const width = canvas.clientWidth, height = canvas.clientHeight;
+    if (!width || !height) return;
+    renderer.setSize(width, height, false);
+    camera.aspect = width / height;
+    camera.updateProjectionMatrix();
+    invalidate();
+  }
+
+  window.addEventListener('resize', resize);
+  resize();
+}
+
+start().catch(error => {
+  console.error(error);
+  document.querySelector('.loading').remove();
+  document.querySelector('[role="alert"]').hidden = false;
+});

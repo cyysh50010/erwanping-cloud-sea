@@ -1,0 +1,16 @@
+{
+  "center": {
+    "lat": 23.50892,
+    "lon": 120.78984
+  },
+  "radius": 20000,
+  "size": 1603,
+  "spacing": 25,
+  "unit": 0.25,
+  "min": 85.25,
+  "max": 3928.75,
+  "projection": "Azimuthal equidistant, R=6371008.8 m, +X east, +Z south",
+  "format": "int16 LE, row-major NW to SE, multiply by unit for meters",
+  "source": "Mapzen Terrain Tiles, AWS elevation-tiles-prod, Terrarium z12",
+  "attribution": "SRTM and GMTED2010 terrain data courtesy of the U.S. Geological Survey."
+}
