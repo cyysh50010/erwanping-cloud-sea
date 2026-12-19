@@ -1,0 +1,23 @@
+body {
+  margin: 0;
+  background: linear-gradient(#589bcc, #a3cfeb 26%, #f7ead1 51%, #f7ead1);
+}
+
+canvas {
+  display: block;
+  width: 100vw;
+  height: 100dvh;
+  cursor: grab;
+  touch-action: none;
+}
+
+canvas:active {
+  cursor: grabbing;
+}
+
+[role="alert"] {
+  position: fixed;
+  inset: 40% 8% auto;
+  text-align: center;
+  color: #142d3b;
+}

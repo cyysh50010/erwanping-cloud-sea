@@ -1,0 +1,13 @@
+node_modules/
+*.rgb
+*.png
+*.jpg
+*.jpeg
+*.heic
+*.mov
+*.mp4
+*.webm
+*.log
+*.tmp
+Thumbs.db
+.DS_Store
