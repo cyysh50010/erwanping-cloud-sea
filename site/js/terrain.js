@@ -1,58 +1,85 @@
 import * as THREE from '../vendor/three/three.module.js';
 
-const step = 40;
-const cells = 100;
+export const layers = [
+  { radius: 4000, step: 40 },
+  { radius: 15000, step: 120 },
+  { radius: 20000, step: 480 },
+];
 
-// The same 40 m grid covers the entire disc. Blocks allow view-frustum culling.
-export function createTerrain(field) {
-  const { radius } = field.meta;
-  const group = new THREE.Group();
-  const material = groundMaterial(radius);
-  const block = cells * step;
-  const indices = [];
-  for (let row = 0; row < cells; row++) {
-    for (let col = 0; col < cells; col++) {
-      const a = row * (cells + 1) + col;
-      const b = a + cells + 1;
-      indices.push(a, b, a + 1, a + 1, b, b + 1);
-    }
-  }
-  const index = new THREE.Uint16BufferAttribute(indices, 1);
-  for (let z = -radius; z < radius; z += block) {
-    for (let x = -radius; x < radius; x += block) {
-      const nearX = Math.max(0, x, -x - block);
-      const nearZ = Math.max(0, z, -z - block);
-      if (nearX ** 2 + nearZ ** 2 >= radius ** 2) continue;
-      const geometry = makeBlock(x, z, field);
-      geometry.setIndex(index);
-      group.add(new THREE.Mesh(geometry, material));
-    }
-  }
-  return group;
-}
+export function createTerrain({ meta, height }) {
+  const { radius } = meta;
+  const positions = [], normals = [], indices = [];
+  const vertices = new Map();
+  const key = (x, z) => (x + radius) * (radius * 2 + 1) + z + radius;
 
-function makeBlock(startX, startZ, { height }) {
-  const points = new Float32Array((cells + 1) ** 2 * 3);
-  const normals = new Float32Array(points.length);
-  // A half-step on either side gives identical normals on shared borders.
-  const half = step / 2;
-  let i = 0;
-  for (let row = 0; row <= cells; row++) {
-    for (let col = 0; col <= cells; col++) {
-      const x = startX + col * step, z = startZ + row * step;
-      points[i] = x;
-      points[i + 1] = height(x, z);
-      points[i + 2] = z;
-      normals[i] = height(x - half, z) - height(x + half, z);
-      normals[i + 1] = step;
-      normals[i + 2] = height(x, z - half) - height(x, z + half);
-      i += 3;
+  // Share positions and normals across cells of every size.
+  function vertex(x, z) {
+    const id = key(x, z);
+    if (vertices.has(id)) return vertices.get(id);
+    const index = positions.length / 3;
+    vertices.set(id, index);
+    positions.push(x, height(x, z), z);
+    normals.push(height(x - 20, z) - height(x + 20, z), 40,
+                 height(x, z - 20) - height(x, z + 20));
+    return index;
+  }
+
+  // Split any cell touching a finer band, including cells crossing 4 or 15 km.
+  const cells = [];
+  function visit(x, z, level) {
+    const { step } = layers[level];
+    const nearest = Math.hypot(Math.max(0, x, -x - step), Math.max(0, z, -z - step));
+    if (nearest >= radius) return;
+    const inner = layers[level - 1];
+    if (inner && nearest < inner.radius) {
+      for (let dz = 0; dz < step; dz += inner.step) {
+        for (let dx = 0; dx < step; dx += inner.step) visit(x + dx, z + dz, level - 1);
+      }
+      return;
+    }
+    const x0 = Math.max(-radius, x), x1 = Math.min(radius, x + step);
+    const z0 = Math.max(-radius, z), z1 = Math.min(radius, z + step);
+    cells.push({
+      corners: [vertex(x0, z0), vertex(x0, z1), vertex(x1, z1), vertex(x1, z0)],
+      divisions: inner ? step / inner.step : 1,
+    });
+  }
+  const outer = layers.at(-1).step;
+  const extent = Math.ceil(radius / outer) * outer;
+  for (let z = -extent; z < extent; z += outer) {
+    for (let x = -extent; x < extent; x += outer) visit(x, z, layers.length - 1);
+  }
+
+  // Where a coarse edge meets a finer one, include every existing edge vertex
+  // in a triangle fan. Regular cells retain the original two triangles.
+  for (const { corners, divisions } of cells) {
+    const [a, b, c, d] = corners;
+    const border = [];
+    for (let side = 0; side < 4; side++) {
+      const u = corners[side], v = corners[(side + 1) % 4];
+      border.push(u);
+      for (let i = 1; i < divisions; i++) {
+        const x = positions[u * 3] + (positions[v * 3] - positions[u * 3]) * i / divisions;
+        const z = positions[u * 3 + 2] + (positions[v * 3 + 2] - positions[u * 3 + 2]) * i / divisions;
+        const mid = vertices.get(key(x, z));
+        if (mid !== undefined) border.push(mid);
+      }
+    }
+    if (border.length === 4) {
+      indices.push(a, b, d, d, b, c);
+    } else {
+      const center = vertex((positions[a * 3] + positions[c * 3]) / 2,
+                            (positions[a * 3 + 2] + positions[c * 3 + 2]) / 2);
+      for (let i = 0; i < border.length; i++) {
+        indices.push(center, border[i], border[(i + 1) % border.length]);
+      }
     }
   }
   const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute('position', new THREE.BufferAttribute(points, 3));
-  geometry.setAttribute('normal', new THREE.BufferAttribute(normals, 3));
-  return geometry;
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geometry.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
+  geometry.setIndex(indices);
+  return new THREE.Mesh(geometry, groundMaterial(radius));
 }
 
 // A repeatable, mipmapped grain keeps the nearest ground from looking flat.
@@ -105,7 +132,12 @@ function groundMaterial(radius) {
         vec3 base = mix(forest, vec3(0.27, 0.27, 0.245), rock);
         float light = max(0., dot(up, normalize(vec3(-0.85, 0.58, 0.5))));
         vec3 tint = vec3(0.28, 0.37, 0.46) + light * vec3(1.14, 0.95, 0.62);
-        gl_FragColor = vec4(base * tint * (0.43 + 1.14 * mottling + 0.35 * detail), 1.);
+        vec3 ground = base * tint * (0.43 + 1.14 * mottling + 0.35 * detail);
+        float distanceKm = length(p.xz) * 0.001;
+        float transmission = exp(-0.125 * distanceKm);
+        vec3 air = mix(vec3(0.16, 0.29, 0.40), vec3(0.55, 0.67, 0.76),
+                       smoothstep(0.0, 19.0, distanceKm));
+        gl_FragColor = vec4(mix(air, ground, transmission), 1.);
         #include <colorspace_fragment>
       }
     `,
