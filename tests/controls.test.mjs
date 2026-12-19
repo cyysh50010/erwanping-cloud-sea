@@ -1,7 +1,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { View, direction } from '../site/js/controls.js';
-import { FrameRate } from '../site/js/debug.js';
+import { FrameRate, debugStartsOpen } from '../site/js/debug.js';
+
+test('debug panel starts collapsed on narrow or touch screens independently of quality', () => {
+  assert.equal(debugStartsOpen(375, 0), false);
+  assert.equal(debugStartsOpen(899, 0), false);
+  assert.equal(debugStartsOpen(900, 0), true);
+  assert.equal(debugStartsOpen(1920, 5), false);
+  assert.equal(debugStartsOpen(1920, 0), true);
+});
 
 test('drag uses the original horizontal scale, caps pitch and never rolls', () => {
   const view = new View();

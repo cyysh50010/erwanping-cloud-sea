@@ -26,30 +26,41 @@ export class FrameRate {
   get average() { return this.rate(30000); }
 }
 
+export function debugStartsOpen(width, touchPoints) {
+  return width >= 900 && !touchPoints;
+}
+
 export function createDebug(view, eye, radius, invalidate, quality) {
-  const panel = document.createElement('aside');
+  const panel = document.createElement('details');
+  panel.open = debugStartsOpen(window.innerWidth, navigator.maxTouchPoints);
   panel.className = 'debug';
   panel.setAttribute('aria-label', '除錯面板');
   panel.innerHTML = `
-    <header>二萬平觀景台 <span>${quality.name}</span></header>
-    <div class="angles">
-      <span>方位角<strong id="bearing"></strong></span>
-      <span>仰角<strong id="pitch"></strong></span>
-      <span>視野角<strong id="fov"></strong></span>
-    </div>
-    <dl>
-      <dt>相機座標</dt><dd>${viewpoint.lat}° N　${viewpoint.lon}° E</dd>
-      <dt>相機海拔</dt><dd>${eye.y.toFixed(2)} m</dd>
-      <dt>地形半徑</dt><dd>${radius / 1000} km</dd>
-      <dt>近／中／遠</dt><dd>${quality.grid.map(layer => layer.step).join(' / ')} m</dd>
-      <dt>目前畫格</dt><dd><b id="fps">—</b> fps</dd>
-      <dt>30 秒平均</dt><dd><b id="average">—</b> fps</dd>
-    </dl>
-    <form>
-      <label for="target">跳到方位角</label>
-      <input id="target" type="number" required step="any" placeholder="0–360" inputmode="decimal">
-      <button>跳轉</button>
-    </form>`;
+    <summary aria-label="除錯資訊">
+      <span class="compact-title">資訊</span>
+      <span class="panel-title">二萬平觀景台</span>
+      <span class="panel-quality">${quality.name}</span>
+    </summary>
+    <div class="debug-body">
+      <div class="angles">
+        <span>方位角<strong id="bearing"></strong></span>
+        <span>仰角<strong id="pitch"></strong></span>
+        <span>視野角<strong id="fov"></strong></span>
+      </div>
+      <dl>
+        <dt>相機座標</dt><dd>${viewpoint.lat}° N　${viewpoint.lon}° E</dd>
+        <dt>相機海拔</dt><dd>${eye.y.toFixed(2)} m</dd>
+        <dt>地形半徑</dt><dd>${radius / 1000} km</dd>
+        <dt>近／中／遠</dt><dd>${quality.grid.map(layer => layer.step).join(' / ')} m</dd>
+        <dt>目前畫格</dt><dd><b id="fps">—</b> fps</dd>
+        <dt>30 秒平均</dt><dd><b id="average">—</b> fps</dd>
+      </dl>
+      <form>
+        <label for="target">跳到方位角</label>
+        <input id="target" type="number" required step="any" placeholder="0–360" inputmode="decimal">
+        <button>跳轉</button>
+      </form>
+    </div>`;
   const cross = document.createElement('div');
   cross.className = 'crosshair';
   cross.setAttribute('aria-hidden', 'true');

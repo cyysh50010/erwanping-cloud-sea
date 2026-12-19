@@ -157,10 +157,7 @@ canvas:active {
   top: 14px;
   left: 14px;
   box-sizing: border-box;
-  width: min(300px, 100vw - 28px);
-  max-height: calc(100dvh - 28px);
-  overflow: auto;
-  padding: 14px 16px;
+  width: fit-content;
   border: 1px solid #ffffff38;
   border-radius: 14px;
   box-shadow: 0 5px 20px #10263526;
@@ -170,26 +167,71 @@ canvas:active {
   font-variant-numeric: tabular-nums;
 }
 
-.debug header, .debug form, .angles {
+.debug[open] {
+  width: min(300px, 100vw - 28px);
+}
+
+.debug-body {
+  max-height: calc(100dvh - 74px);
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 0 16px;
+}
+
+.debug summary, .debug form, .angles {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
 }
 
-.debug header {
+.debug summary {
+  padding: 0 14px;
+  min-height: 44px;
+  cursor: pointer;
+  list-style: none;
+  user-select: none;
   color: #fff;
-  font-size: 15px;
+  font-size: 14px;
   font-weight: 600;
 }
 
-.debug header span {
+.debug summary::-webkit-details-marker,
+.debug[open] .compact-title,
+.debug:not([open]) .panel-title,
+.debug:not([open]) .panel-quality {
+  display: none;
+}
+
+.debug summary::after {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-right: 2px solid currentColor;
+  border-bottom: 2px solid currentColor;
+  transform: translateY(-2px) rotate(45deg);
+}
+
+.debug[open] summary::after {
+  transform: translateY(2px) rotate(225deg);
+}
+
+.debug .panel-title {
+  font-size: 15px;
+}
+
+.debug .panel-quality {
+  margin-left: auto;
   font-size: 12px;
   color: #8ce4cf;
 }
 
+.debug form {
+  margin-bottom: 14px;
+}
+
 .angles {
-  margin: 12px 0;
+  margin: 0 0 12px;
   padding: 10px 0;
   border-block: 1px solid #badfed35;
 }
@@ -249,9 +291,9 @@ canvas:active {
   filter: drop-shadow(0 0 1px #10212c) drop-shadow(0 0 1px #10212c);
 }
 
-@media (max-width: 650px) {
-  .debug {
-    max-height: calc(50dvh - 30px);
-    padding: 10px 12px;
+@media (max-width: 650px) and (orientation: portrait) {
+  .debug-body {
+    max-height: calc(50dvh - 76px);
+    padding: 0 12px;
   }
 }
