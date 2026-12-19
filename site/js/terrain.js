@@ -6,8 +6,8 @@ export const layers = [
   { radius: 20000, step: 480 },
 ];
 
-export function createTerrain({ meta, height }) {
-  const { radius } = meta;
+export function createTerrain({ meta, height }, grid = layers) {
+  const radius = Math.min(meta.radius, grid.at(-1).radius);
   const positions = [], normals = [], indices = [];
   const vertices = new Map();
   const key = (x, z) => (x + radius) * (radius * 2 + 1) + z + radius;
@@ -27,10 +27,10 @@ export function createTerrain({ meta, height }) {
   // Split any cell touching a finer band, including cells crossing 4 or 15 km.
   const cells = [];
   function visit(x, z, level) {
-    const { step } = layers[level];
+    const { step } = grid[level];
     const nearest = Math.hypot(Math.max(0, x, -x - step), Math.max(0, z, -z - step));
     if (nearest >= radius) return;
-    const inner = layers[level - 1];
+    const inner = grid[level - 1];
     if (inner && nearest < inner.radius) {
       for (let dz = 0; dz < step; dz += inner.step) {
         for (let dx = 0; dx < step; dx += inner.step) visit(x + dx, z + dz, level - 1);
@@ -44,10 +44,10 @@ export function createTerrain({ meta, height }) {
       divisions: inner ? step / inner.step : 1,
     });
   }
-  const outer = layers.at(-1).step;
+  const outer = grid.at(-1).step;
   const extent = Math.ceil(radius / outer) * outer;
   for (let z = -extent; z < extent; z += outer) {
-    for (let x = -extent; x < extent; x += outer) visit(x, z, layers.length - 1);
+    for (let x = -extent; x < extent; x += outer) visit(x, z, grid.length - 1);
   }
 
   // Where a coarse edge meets a finer one, include every existing edge vertex

@@ -4,6 +4,8 @@ import { decodeTerrain, eyePosition } from './geo.js';
 import { createTerrain } from './terrain.js';
 import { View, attachControls, direction } from './controls.js';
 import { createDebug } from './debug.js';
+import { selectQuality, frameGate } from './quality.js';
+import { revealScene } from './ui.js';
 
 async function load(path) {
   const response = await fetch(new URL(path, import.meta.url));
@@ -13,22 +15,27 @@ async function load(path) {
 
 async function start() {
   const canvas = document.querySelector('canvas');
+  const params = new URLSearchParams(location.search);
+  const quality = selectQuality(params.get('quality'), window.innerWidth, navigator.maxTouchPoints > 0);
+  const canRender = frameGate(quality.fps);
   const [metadata, binary] = await Promise.all([
     load('../data/terrain.json').then(r => r.json()),
     load('../data/terrain.bin').then(r => r.arrayBuffer()),
   ]);
   const field = decodeTerrain(metadata, new Uint8Array(binary));
   const renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true });
+  renderer.setPixelRatio(quality.scale);
   const scene = new THREE.Scene();
-  scene.add(createTerrain(field));
+  scene.add(createTerrain(field, quality.grid));
   const eye = eyePosition(field, viewpoint);
   const camera = new THREE.PerspectiveCamera(verticalFov, 1, 0.25, metadata.radius + 1000);
   camera.position.set(eye.x, eye.y, eye.z);
 
   const view = new View();
   const dragging = attachControls(canvas, view, invalidate);
-  const debug = new URLSearchParams(location.search).get('debug') === '1'
-    ? createDebug(view, eye, metadata.radius, invalidate) : null;
+  const debug = params.get('debug') === '1'
+    ? createDebug(view, eye, metadata.radius, invalidate, quality) : null;
+  let firstFrame = true;
   let pending = false;
   let previous = 0;
   function invalidate() {
@@ -38,6 +45,10 @@ async function start() {
     requestAnimationFrame(draw);
   }
   function draw(now) {
+    if (!canRender(now)) {
+      requestAnimationFrame(draw);
+      return;
+    }
     pending = false;
     const gliding = !dragging() && view.advance(Math.max(0, now - previous));
     previous = now;
@@ -48,6 +59,10 @@ async function start() {
     const d = direction(view.bearing, view.pitch);
     camera.lookAt(eye.x + d.x, eye.y + d.y, eye.z + d.z);
     renderer.render(scene, camera);
+    if (firstFrame) {
+      firstFrame = false;
+      requestAnimationFrame(() => revealScene(metadata));
+    }
     if (debug) debug(now);
     if (debug || gliding) {
       pending = true;
@@ -69,5 +84,6 @@ async function start() {
 
 start().catch(error => {
   console.error(error);
+  document.querySelector('.loading').remove();
   document.querySelector('[role="alert"]').hidden = false;
 });

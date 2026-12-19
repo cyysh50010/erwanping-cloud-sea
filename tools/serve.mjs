@@ -13,9 +13,10 @@ const types = {
 
 const port = Number(process.argv[2] || 8080);
 createServer(async (req, res) => {
-  const path = req.url.split('?')[0];
+  // Serve the identical site under a nested path to check relative URLs.
+  const path = req.url.split('?')[0].replace(/^\/erwanping\//, '/');
   const name = path === '/' ? 'index.html' : path.slice(1);
-  const type = types[extname(name)];
+  const type = name === 'vendor/three/LICENSE' ? 'text/plain; charset=utf-8' : types[extname(name)];
   if (!type || !/^([a-zA-Z0-9_-]+\/)*[a-zA-Z0-9_.-]+$/.test(name)) {
     res.writeHead(404).end();
     return;
