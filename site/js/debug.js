@@ -30,7 +30,7 @@ export function debugStartsOpen(width, touchPoints) {
   return width >= 900 && !touchPoints;
 }
 
-export function createDebug(view, eye, radius, invalidate, quality) {
+export function createDebug(view, eye, radius, invalidate, quality, clock) {
   const panel = document.createElement('details');
   panel.open = debugStartsOpen(window.innerWidth, navigator.maxTouchPoints);
   panel.className = 'debug';
@@ -47,6 +47,19 @@ export function createDebug(view, eye, radius, invalidate, quality) {
         <span>仰角<strong id="pitch"></strong></span>
         <span>視野角<strong id="fov"></strong></span>
       </div>
+      <dl class="solar">
+        <dt>模擬時間</dt><dd><time id="sim-time"></time> <b id="state"></b></dd>
+        <dt>天空階段</dt><dd id="sky-stage"></dd>
+        <dt>太陽方位角</dt><dd id="sun-az"></dd>
+        <dt>太陽仰角</dt><dd id="sun-alt"></dd>
+        <dt>日出／日落</dt><dd><span id="sunrise"></span> ／ <span id="sunset"></span></dd>
+      </dl>
+      <label class="body-jump">跳到天體
+        <select id="body-target">
+          <option value="">選擇天體</option>
+          <option value="sun">太陽</option>
+        </select>
+      </label>
       <dl>
         <dt>相機座標</dt><dd>${viewpoint.lat}° N　${viewpoint.lon}° E</dd>
         <dt>相機海拔</dt><dd>${eye.y.toFixed(2)} m</dd>
@@ -71,19 +84,40 @@ export function createDebug(view, eye, radius, invalidate, quality) {
     view.jump(input.valueAsNumber);
     invalidate();
   });
+  const target = panel.querySelector('#body-target');
+  let displayedSun;
+  target.addEventListener('change', () => {
+    if (target.value !== 'sun' || !displayedSun) return;
+    view.jump(displayedSun.azimuth, displayedSun.altitude);
+    target.value = '';
+    invalidate();
+  });
 
   const meter = new FrameRate();
   const fields = ['bearing', 'pitch', 'fov', 'fps', 'average'].map(id => panel.querySelector('#' + id));
   const [bearing, pitch, fov, current, average] = fields;
+  const [time, state, stage, sunAz, sunAlt, sunrise, sunset] =
+    ['sim-time', 'state', 'sky-stage', 'sun-az', 'sun-alt', 'sunrise', 'sunset']
+      .map(id => panel.querySelector('#' + id));
   let updated = -Infinity;
   function show(element, value) {
     if (element.textContent !== value) element.textContent = value;
   }
-  return now => {
+  return (now, sun) => {
     meter.record(now);
-    show(bearing, (Number(view.bearing.toFixed(1)) % 360).toFixed(1) + '°');
-    show(pitch, view.pitch.toFixed(1) + '°');
+    show(bearing, (Number(view.bearing.toFixed(2)) % 360).toFixed(2) + '°');
+    show(pitch, view.pitch.toFixed(2) + '°');
     show(fov, view.fov.toFixed(1) + '°');
+    if (displayedSun !== sun) {
+      displayedSun = sun;
+      show(time, sun.time);
+      show(state, clock.state);
+      show(stage, sun.stage);
+      show(sunAz, sun.azimuth.toFixed(2) + '°');
+      show(sunAlt, sun.altitude.toFixed(2) + '°');
+      show(sunrise, sun.sunrise);
+      show(sunset, sun.sunset);
+    }
     if (now - updated >= 200) {
       show(current, meter.current.toFixed(1));
       show(average, meter.average.toFixed(1));

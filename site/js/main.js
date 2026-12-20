@@ -6,6 +6,9 @@ import { View, attachControls, direction } from './controls.js';
 import { createDebug } from './debug.js';
 import { selectQuality, frameGate } from './quality.js';
 import { revealScene } from './ui.js';
+import { createClock } from './clock.js';
+import { solarObserver } from './ephemeris.js';
+import { createSun } from './sky.js';
 
 async function load(path) {
   const response = await fetch(new URL(path, import.meta.url));
@@ -26,15 +29,21 @@ async function start() {
   const renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true });
   renderer.setPixelRatio(quality.scale);
   const scene = new THREE.Scene();
-  scene.add(createTerrain(field, quality.grid));
+  const terrain = createTerrain(field, quality.grid);
+  const sun = createSun(terrain);
+  scene.add(terrain, sun.mesh);
   const eye = eyePosition(field, viewpoint);
+  const clock = createClock(params.get('t'));
+  const sunAt = solarObserver(eye.y);
   const camera = new THREE.PerspectiveCamera(verticalFov, 1, 0.25, metadata.radius + 1000);
   camera.position.set(eye.x, eye.y, eye.z);
 
   const view = new View();
+  view.applyDebug(params);
   const dragging = attachControls(canvas, view, invalidate);
   const debug = params.get('debug') === '1'
-    ? createDebug(view, eye, metadata.radius, invalidate, quality) : null;
+    ? createDebug(view, eye, metadata.radius, invalidate, quality, clock) : null;
+  let sunPosition, lastSecond;
   let firstFrame = true;
   let pending = false;
   let previous = 0;
@@ -50,6 +59,13 @@ async function start() {
       return;
     }
     pending = false;
+    const ms = clock.read();
+    const second = Math.floor(ms / 1000);
+    if (second !== lastSecond) {
+      sunPosition = sunAt(ms);
+      sun.update(sunPosition);
+      lastSecond = second;
+    }
     const gliding = !dragging() && view.advance(Math.max(0, now - previous));
     previous = now;
     if (camera.fov !== view.fov) {
@@ -63,7 +79,7 @@ async function start() {
       firstFrame = false;
       requestAnimationFrame(() => revealScene(metadata));
     }
-    if (debug) debug(now);
+    if (debug) debug(now, sunPosition);
     if (debug || gliding) {
       pending = true;
       requestAnimationFrame(draw);
@@ -78,6 +94,8 @@ async function start() {
     invalidate();
   }
 
+  // Wake the static non-debug view too, without rendering at 60 fps while idle.
+  if (clock.state === '現在' && !debug) setInterval(invalidate, 1000);
   window.addEventListener('resize', resize);
   resize();
 }

@@ -11,6 +11,27 @@ test('debug panel starts collapsed on narrow or touch screens independently of q
   assert.equal(debugStartsOpen(1920, 0), true);
 });
 
+test('camera parameters are debug-only, bounded and independent of a celestial jump', () => {
+  const view = new View();
+  view.applyDebug(new URLSearchParams('az=12&alt=-25&fov=30'));
+  assert.deepEqual([view.bearing, view.pitch, view.fov], [270, 0, 60]);
+  view.applyDebug(new URLSearchParams('debug=1&az=385.5&alt=-40&fov=14'));
+  assert.deepEqual([view.bearing, view.pitch, view.fov], [25.5, -35, 15]);
+  view.applyDebug(new URLSearchParams('debug=1&az=&alt=100&fov=90'));
+  assert.deepEqual([view.bearing, view.pitch, view.fov], [25.5, 60, 75]);
+  view.applyDebug(new URLSearchParams('debug=1&az=abc&alt=&fov=Infinity'));
+  assert.deepEqual([view.bearing, view.pitch, view.fov], [25.5, 60, 75]);
+  view.jump(243.14, 2.60);
+  assert.ok(Math.abs(view.bearing - 243.14) < 1e-9);
+  assert.equal(view.pitch, 2.60);
+  view.jump(100, 80);
+  assert.equal(view.pitch, 60);
+  view.jump(260, -54);
+  assert.equal(view.pitch, -35);
+  view.jump(150);
+  assert.deepEqual([view.bearing, view.pitch, view.fov], [150, 0, 75]);
+});
+
 test('drag uses the original horizontal scale, caps pitch and never rolls', () => {
   const view = new View();
   assert.deepEqual([view.bearing, view.pitch, view.fov], [270, 0, 60]);

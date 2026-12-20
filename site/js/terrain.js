@@ -102,7 +102,10 @@ function grainTexture() {
 
 function groundMaterial(radius) {
   return new THREE.ShaderMaterial({
-    uniforms: { radius: { value: radius }, grain: { value: grainTexture() } },
+    uniforms: {
+      radius: { value: radius }, grain: { value: grainTexture() },
+      sunDirection: { value: new THREE.Vector3() }, sunlight: { value: 0 },
+    },
     vertexShader: `
       varying vec3 p;
       varying vec3 n;
@@ -115,6 +118,8 @@ function groundMaterial(radius) {
     fragmentShader: `
       uniform sampler2D grain;
       uniform float radius;
+      uniform vec3 sunDirection;
+      uniform float sunlight;
       varying vec3 p;
       varying vec3 n;
 
@@ -130,7 +135,7 @@ function groundMaterial(radius) {
         vec3 forest = mix(vec3(0.105, 0.255, 0.135), vec3(0.026, 0.115, 0.099), pine);
         float rock = smoothstep(0.21, 0.48, 1. - up.y + 0.15 * (mottling - 0.5));
         vec3 base = mix(forest, vec3(0.27, 0.27, 0.245), rock);
-        float light = max(0., dot(up, normalize(vec3(-0.85, 0.58, 0.5))));
+        float light = sunlight * max(0., dot(up, sunDirection));
         vec3 tint = vec3(0.28, 0.37, 0.46) + light * vec3(1.14, 0.95, 0.62);
         vec3 ground = base * tint * (0.43 + 1.14 * mottling + 0.35 * detail);
         float distanceKm = length(p.xz) * 0.001;
