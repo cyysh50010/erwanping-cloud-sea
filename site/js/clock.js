@@ -18,11 +18,55 @@ export function parseTaipei(text) {
   return ms;
 }
 
-export function createClock(text) {
-  const fixed = parseTaipei(text);
+const day = 86400000;
+const first = parseTaipei('2000-01-01T00:00');
+const last = parseTaipei('2099-12-31T23:59');
+
+export function createClock(text, elapsed = () => performance.now()) {
+  let fixed = parseTaipei(text);
   if (text !== null && fixed === null) console.warn('時間參數 t 無效，改用臺灣現在時間。');
+  let state = fixed === null ? '現在' : '停住';
+  let started;
+  function stop(ms) {
+    fixed = ms;
+    state = '停住';
+  }
+  function read() {
+    if (state === '現在') return Date.now();
+    if (state === '停住') return fixed;
+    // Anchor playback to elapsed time, independent of frame rate or dropped frames.
+    const ms = fixed + Math.round((elapsed() - started) * 600);
+    if (ms >= last) stop(last);
+    return Math.min(ms, last);
+  }
+  function setDate(date) {
+    const midnight = parseTaipei(date + 'T00:00');
+    if (midnight === null) return;
+    // Taiwan uses UTC+8 throughout the selectable interval.
+    const timeOfDay = (read() - first) % day;
+    stop(Math.min(last, midnight + timeOfDay));
+  }
   return {
-    state: fixed === null ? '現在' : '停住',
-    read: () => fixed ?? Date.now(),
+    get state() { return state; },
+    read,
+    now() { state = '現在'; },
+    toggle() {
+      const playing = state === '縮時';
+      stop(read());
+      if (playing || fixed >= last) return;
+      started = elapsed();
+      state = '縮時';
+    },
+    seek(minute) {
+      if (!Number.isInteger(minute) || minute < 0 || minute > 1439) return;
+      const midnight = first + Math.floor((read() - first) / day) * day;
+      stop(midnight + minute * 60000);
+    },
+    setDate,
+    stepDay(delta) {
+      const ms = read();
+      const target = ms + day * delta;
+      if (target >= first && target < last + 60000) stop(Math.min(target, last));
+    },
   };
 }

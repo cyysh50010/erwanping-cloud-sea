@@ -7,6 +7,7 @@ import { createDebug } from './debug.js';
 import { selectQuality, frameGate } from './quality.js';
 import { revealScene } from './ui.js';
 import { createClock } from './clock.js';
+import { createTimeline } from './timeline.js';
 import { solarObserver, nightObserver } from './ephemeris.js';
 import { createSun } from './sky.js';
 import { createNight } from './night.js';
@@ -52,10 +53,11 @@ async function start() {
   const view = new View();
   view.applyDebug(params);
   const dragging = attachControls(canvas, view, invalidate);
+  const timeline = createTimeline(clock, quality, view, invalidate);
   const debug = params.get('debug') === '1'
     ? createDebug(view, eye, metadata.radius, invalidate, quality, clock,
                   sun.sky.material.uniforms.showGalaxy) : null;
-  let sunPosition, nightPosition, lastSecond;
+  let sunPosition, nightPosition, lastSecond, lastState;
   let firstFrame = true;
   let pending = false;
   let previous = 0;
@@ -73,11 +75,13 @@ async function start() {
     pending = false;
     const ms = clock.read();
     const second = Math.floor(ms / 1000);
-    if (second !== lastSecond) {
+    if (second !== lastSecond || lastState !== clock.state || clock.state === '縮時') {
       sunPosition = sunAt(ms);
       sun.update(sunPosition);
       nightPosition = night.update(sunPosition, nightAt(ms));
+      timeline(sunPosition.time);
       lastSecond = second;
+      lastState = clock.state;
     }
     const gliding = !dragging() && view.advance(Math.max(0, now - previous));
     previous = now;
@@ -93,7 +97,7 @@ async function start() {
       requestAnimationFrame(() => revealScene(metadata));
     }
     if (debug) debug(now, sunPosition, nightPosition);
-    if (debug || gliding) {
+    if (debug || gliding || clock.state === '縮時') {
       pending = true;
       requestAnimationFrame(draw);
     }
@@ -108,7 +112,9 @@ async function start() {
   }
 
   // Wake the static non-debug view too, without rendering at 60 fps while idle.
-  if (clock.state === '現在' && !debug) setInterval(invalidate, 1000);
+  if (!debug) setInterval(() => {
+    if (clock.state === '現在') invalidate();
+  }, 1000);
   window.addEventListener('resize', resize);
   resize();
 }
