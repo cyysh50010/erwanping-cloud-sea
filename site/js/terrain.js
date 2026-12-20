@@ -105,6 +105,8 @@ function groundMaterial(radius) {
     uniforms: {
       radius: { value: radius }, grain: { value: grainTexture() },
       sunDirection: { value: new THREE.Vector3() }, sunlight: { value: 0 },
+      ambient: { value: new THREE.Vector3() }, direct: { value: new THREE.Vector3() },
+      airNear: { value: new THREE.Vector3() }, airFar: { value: new THREE.Vector3() },
     },
     vertexShader: `
       varying vec3 p;
@@ -119,6 +121,7 @@ function groundMaterial(radius) {
       uniform sampler2D grain;
       uniform float radius;
       uniform vec3 sunDirection;
+      uniform vec3 ambient, direct, airNear, airFar;
       uniform float sunlight;
       varying vec3 p;
       varying vec3 n;
@@ -136,12 +139,12 @@ function groundMaterial(radius) {
         float rock = smoothstep(0.21, 0.48, 1. - up.y + 0.15 * (mottling - 0.5));
         vec3 base = mix(forest, vec3(0.27, 0.27, 0.245), rock);
         float light = sunlight * max(0., dot(up, sunDirection));
-        vec3 tint = vec3(0.28, 0.37, 0.46) + light * vec3(1.14, 0.95, 0.62);
+        vec3 tint = ambient + light * direct;
         vec3 ground = base * tint * (0.43 + 1.14 * mottling + 0.35 * detail);
         float distanceKm = length(p.xz) * 0.001;
         float transmission = exp(-0.125 * distanceKm);
-        vec3 air = mix(vec3(0.16, 0.29, 0.40), vec3(0.55, 0.67, 0.76),
-                       smoothstep(0.0, 19.0, distanceKm));
+        vec3 haze = mix(airNear, airFar, smoothstep(0.0, 19.0, distanceKm));
+        vec3 air = sRGBTransferEOTF(vec4(haze, 1.)).rgb;
         gl_FragColor = vec4(mix(air, ground, transmission), 1.);
         #include <colorspace_fragment>
       }

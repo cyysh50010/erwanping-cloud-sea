@@ -31,7 +31,7 @@ async function start() {
   const scene = new THREE.Scene();
   const terrain = createTerrain(field, quality.grid);
   const sun = createSun(terrain);
-  scene.add(terrain, sun.mesh);
+  scene.add(terrain, sun.sky, sun.mesh);
   const eye = eyePosition(field, viewpoint);
   const clock = createClock(params.get('t'));
   const sunAt = solarObserver(eye.y);
