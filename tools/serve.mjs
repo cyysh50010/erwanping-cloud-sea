@@ -9,6 +9,7 @@ const types = {
   '.js': 'text/javascript; charset=utf-8',
   '.json': 'application/json',
   '.bin': 'application/octet-stream',
+  '.jpg': 'image/jpeg',
 };
 
 const port = Number(process.argv[2] || 8080);

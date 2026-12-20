@@ -4,7 +4,7 @@ import { skySettings } from './sky-colors.js';
 
 export const solarDiameter = 0.53;
 
-const vertexShader = `
+export const vertexShader = `
   varying vec3 ray;
   void main() {
     vec2 focal = vec2(projectionMatrix[0][0], projectionMatrix[1][1]);
@@ -20,6 +20,8 @@ export function createSun(terrain) {
   const geometry = new THREE.PlaneGeometry(2, 2);
   const colors = {
     sunDirection, glow: { value: 0 },
+    band: { value: null }, galaxyStrength: { value: 0 }, showGalaxy: { value: true },
+    toGalactic: { value: new THREE.Matrix3() },
     zenith: { value: new THREE.Vector3() }, upper: { value: new THREE.Vector3() },
     horizon: { value: new THREE.Vector3() }, sunUpper: { value: new THREE.Vector3() },
     sunHorizon: { value: new THREE.Vector3() },
@@ -31,6 +33,10 @@ export function createSun(terrain) {
     fragmentShader: `
       uniform vec3 zenith, upper, horizon, sunUpper, sunHorizon, sunDirection;
       uniform float glow;
+      uniform sampler2D band;
+      uniform mat3 toGalactic;
+      uniform float galaxyStrength;
+      uniform bool showGalaxy;
       varying vec3 ray;
       void main() {
         vec3 d = normalize(ray);
@@ -43,6 +49,18 @@ export function createSun(terrain) {
         color = mix(color, rim, exp(-7.5 * h));
         float glare = glow * exp(-7.0 * length(d - sunDirection));
         color = mix(color, vec3(1., 0.96, 0.84), glare);
+        if (showGalaxy && galaxyStrength > 0. && d.y > -.035) {
+          vec3 g = toGalactic * d;
+          vec2 uv = vec2(.5 - atan(g.y, g.x) / 6.283185,
+                         .5 - asin(clamp(g.z, -1., 1.)) / 3.141593);
+          // Longitude wraps at the anticentre. A whole-turn derivative there
+          // would select the blurriest mip level and draw a line across the band.
+          vec2 dx = dFdx(uv), dy = dFdy(uv);
+          dx.x -= round(dx.x);
+          dy.x -= round(dy.x);
+          vec3 haze = max(vec3(0.), textureGrad(band, uv, dx, dy).rgb - .052);
+          color += haze * vec3(.62, .66, .78) * galaxyStrength * smoothstep(-.035, .16, d.y);
+        }
         // Stable, sub-pixel intensity variation avoids bands in dark gradients.
         float noise = fract(52.982 * fract(dot(gl_FragCoord.xy, vec2(0.06711, 0.00584))));
         gl_FragColor = sRGBTransferEOTF(vec4(color + (noise - 0.5) / 255., 1.));

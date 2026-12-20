@@ -105,6 +105,7 @@ function groundMaterial(radius) {
     uniforms: {
       radius: { value: radius }, grain: { value: grainTexture() },
       sunDirection: { value: new THREE.Vector3() }, sunlight: { value: 0 },
+      moonDirection: { value: new THREE.Vector3() }, moonlight: { value: 0 },
       ambient: { value: new THREE.Vector3() }, direct: { value: new THREE.Vector3() },
       airNear: { value: new THREE.Vector3() }, airFar: { value: new THREE.Vector3() },
     },
@@ -121,6 +122,8 @@ function groundMaterial(radius) {
       uniform sampler2D grain;
       uniform float radius;
       uniform vec3 sunDirection;
+      uniform vec3 moonDirection;
+      uniform float moonlight;
       uniform vec3 ambient, direct, airNear, airFar;
       uniform float sunlight;
       varying vec3 p;
@@ -140,6 +143,7 @@ function groundMaterial(radius) {
         vec3 base = mix(forest, vec3(0.27, 0.27, 0.245), rock);
         float light = sunlight * max(0., dot(up, sunDirection));
         vec3 tint = ambient + light * direct;
+        tint += vec3(0.42, 0.63, 1.0) * moonlight * max(0., dot(up, moonDirection));
         vec3 ground = base * tint * (0.43 + 1.14 * mottling + 0.35 * detail);
         float distanceKm = length(p.xz) * 0.001;
         float transmission = exp(-0.125 * distanceKm);

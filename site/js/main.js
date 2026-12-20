@@ -7,8 +7,9 @@ import { createDebug } from './debug.js';
 import { selectQuality, frameGate } from './quality.js';
 import { revealScene } from './ui.js';
 import { createClock } from './clock.js';
-import { solarObserver } from './ephemeris.js';
+import { solarObserver, nightObserver } from './ephemeris.js';
 import { createSun } from './sky.js';
+import { createNight } from './night.js';
 
 async function load(path) {
   const response = await fetch(new URL(path, import.meta.url));
@@ -21,9 +22,17 @@ async function start() {
   const params = new URLSearchParams(location.search);
   const quality = selectQuality(params.get('quality'), window.innerWidth, navigator.maxTouchPoints > 0);
   const canRender = frameGate(quality.fps);
-  const [metadata, binary] = await Promise.all([
+  const loader = new THREE.TextureLoader();
+  async function texture(name) {
+    const map = await loader.loadAsync(new URL('../data/' + name, import.meta.url).href);
+    map.flipY = false; // The celestial maps start at the north pole.
+    return map;
+  }
+  const [metadata, binary, stars, galaxy, moon] = await Promise.all([
     load('../data/terrain.json').then(r => r.json()),
     load('../data/terrain.bin').then(r => r.arrayBuffer()),
+    load('../data/stars.bin').then(r => r.arrayBuffer()).then(b => new Uint8Array(b)),
+    texture(quality.galaxy), texture('moon.jpg'),
   ]);
   const field = decodeTerrain(metadata, new Uint8Array(binary));
   const renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true });
@@ -31,10 +40,12 @@ async function start() {
   const scene = new THREE.Scene();
   const terrain = createTerrain(field, quality.grid);
   const sun = createSun(terrain);
-  scene.add(terrain, sun.sky, sun.mesh);
+  const night = createNight(terrain, sun.sky, stars, galaxy, moon, quality);
+  scene.add(terrain, sun.sky, sun.mesh, night.points, night.disk);
   const eye = eyePosition(field, viewpoint);
   const clock = createClock(params.get('t'));
   const sunAt = solarObserver(eye.y);
+  const nightAt = nightObserver(eye.y);
   const camera = new THREE.PerspectiveCamera(verticalFov, 1, 0.25, metadata.radius + 1000);
   camera.position.set(eye.x, eye.y, eye.z);
 
@@ -42,8 +53,9 @@ async function start() {
   view.applyDebug(params);
   const dragging = attachControls(canvas, view, invalidate);
   const debug = params.get('debug') === '1'
-    ? createDebug(view, eye, metadata.radius, invalidate, quality, clock) : null;
-  let sunPosition, lastSecond;
+    ? createDebug(view, eye, metadata.radius, invalidate, quality, clock,
+                  sun.sky.material.uniforms.showGalaxy) : null;
+  let sunPosition, nightPosition, lastSecond;
   let firstFrame = true;
   let pending = false;
   let previous = 0;
@@ -64,6 +76,7 @@ async function start() {
     if (second !== lastSecond) {
       sunPosition = sunAt(ms);
       sun.update(sunPosition);
+      nightPosition = night.update(sunPosition, nightAt(ms));
       lastSecond = second;
     }
     const gliding = !dragging() && view.advance(Math.max(0, now - previous));
@@ -79,7 +92,7 @@ async function start() {
       firstFrame = false;
       requestAnimationFrame(() => revealScene(metadata));
     }
-    if (debug) debug(now, sunPosition);
+    if (debug) debug(now, sunPosition, nightPosition);
     if (debug || gliding) {
       pending = true;
       requestAnimationFrame(draw);
