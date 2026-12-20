@@ -31,11 +31,21 @@ export class View {
     this.vx = this.vy = 0;
   }
 
-  jump(degrees) {
-    if (!Number.isFinite(degrees)) return;
+  jump(degrees, pitch = 0) {
+    if (!Number.isFinite(degrees) || !Number.isFinite(pitch)) return;
     this.stop();
     this.bearing = wrap(degrees);
-    this.pitch = 0;
+    this.pitch = clamp(pitch, -35, 60);
+  }
+
+  applyDebug(params) {
+    if (params.get('debug') !== '1') return;
+    const read = (key, fallback) => {
+      const text = params.get(key)?.trim();
+      return text && Number.isFinite(Number(text)) ? Number(text) : fallback;
+    };
+    this.jump(read('az', this.bearing), read('alt', this.pitch));
+    this.fov = clamp(read('fov', this.fov), 15, 75);
   }
 
   zoom(ratio) {

@@ -6,6 +6,11 @@ import { View, attachControls, direction } from './controls.js';
 import { createDebug } from './debug.js';
 import { selectQuality, frameGate } from './quality.js';
 import { revealScene } from './ui.js';
+import { createClock } from './clock.js';
+import { createTimeline } from './timeline.js';
+import { solarObserver, nightObserver } from './ephemeris.js';
+import { createSun } from './sky.js';
+import { createNight } from './night.js';
 
 async function load(path) {
   const response = await fetch(new URL(path, import.meta.url));
@@ -18,23 +23,41 @@ async function start() {
   const params = new URLSearchParams(location.search);
   const quality = selectQuality(params.get('quality'), window.innerWidth, navigator.maxTouchPoints > 0);
   const canRender = frameGate(quality.fps);
-  const [metadata, binary] = await Promise.all([
+  const loader = new THREE.TextureLoader();
+  async function texture(name) {
+    const map = await loader.loadAsync(new URL('../data/' + name, import.meta.url).href);
+    map.flipY = false; // The celestial maps start at the north pole.
+    return map;
+  }
+  const [metadata, binary, stars, galaxy, moon] = await Promise.all([
     load('../data/terrain.json').then(r => r.json()),
     load('../data/terrain.bin').then(r => r.arrayBuffer()),
+    load('../data/stars.bin').then(r => r.arrayBuffer()).then(b => new Uint8Array(b)),
+    texture(quality.galaxy), texture('moon.jpg'),
   ]);
   const field = decodeTerrain(metadata, new Uint8Array(binary));
   const renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true });
   renderer.setPixelRatio(quality.scale);
   const scene = new THREE.Scene();
-  scene.add(createTerrain(field, quality.grid));
+  const terrain = createTerrain(field, quality.grid);
+  const sun = createSun(terrain);
+  const night = createNight(terrain, sun.sky, stars, galaxy, moon, quality);
+  scene.add(terrain, sun.sky, sun.mesh, night.points, night.disk);
   const eye = eyePosition(field, viewpoint);
+  const clock = createClock(params.get('t'));
+  const sunAt = solarObserver(eye.y);
+  const nightAt = nightObserver(eye.y);
   const camera = new THREE.PerspectiveCamera(verticalFov, 1, 0.25, metadata.radius + 1000);
   camera.position.set(eye.x, eye.y, eye.z);
 
   const view = new View();
+  view.applyDebug(params);
   const dragging = attachControls(canvas, view, invalidate);
+  const timeline = createTimeline(clock, quality, view, invalidate);
   const debug = params.get('debug') === '1'
-    ? createDebug(view, eye, metadata.radius, invalidate, quality) : null;
+    ? createDebug(view, eye, metadata.radius, invalidate, quality, clock,
+                  sun.sky.material.uniforms.showGalaxy) : null;
+  let sunPosition, nightPosition, lastSecond, lastState;
   let firstFrame = true;
   let pending = false;
   let previous = 0;
@@ -50,6 +73,16 @@ async function start() {
       return;
     }
     pending = false;
+    const ms = clock.read();
+    const second = Math.floor(ms / 1000);
+    if (second !== lastSecond || lastState !== clock.state || clock.state === '縮時') {
+      sunPosition = sunAt(ms);
+      sun.update(sunPosition);
+      nightPosition = night.update(sunPosition, nightAt(ms));
+      timeline(sunPosition.time);
+      lastSecond = second;
+      lastState = clock.state;
+    }
     const gliding = !dragging() && view.advance(Math.max(0, now - previous));
     previous = now;
     if (camera.fov !== view.fov) {
@@ -63,8 +96,8 @@ async function start() {
       firstFrame = false;
       requestAnimationFrame(() => revealScene(metadata));
     }
-    if (debug) debug(now);
-    if (debug || gliding) {
+    if (debug) debug(now, sunPosition, nightPosition);
+    if (debug || gliding || clock.state === '縮時') {
       pending = true;
       requestAnimationFrame(draw);
     }
@@ -78,6 +111,10 @@ async function start() {
     invalidate();
   }
 
+  // Wake the static non-debug view too, without rendering at 60 fps while idle.
+  if (!debug) setInterval(() => {
+    if (clock.state === '現在') invalidate();
+  }, 1000);
   window.addEventListener('resize', resize);
   resize();
 }

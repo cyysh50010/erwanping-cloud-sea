@@ -178,7 +178,7 @@ canvas:active {
   padding: 0 16px;
 }
 
-.debug summary, .debug form, .angles {
+.debug summary, .debug form, .angles, .body-jump {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -256,19 +256,44 @@ canvas:active {
   text-align: right;
 }
 
-.debug input, .debug button {
+.debug .solar {
+  margin: 10px 0;
+}
+
+.solar b {
+  margin-left: 3px;
+  color: #8ce4cf;
+  font-weight: 500;
+}
+
+.body-jump {
+  padding: 6px 0;
+  border-bottom: 1px solid #badfed35;
+}
+
+#galaxy { min-width: 54px; }
+#galaxy[aria-pressed="false"] { background: #b8ced9; }
+#body-position:not(:empty) { display: block; color: #8ce4cf; margin-top: 8px; }
+#sources a { color: #94e5d5; text-underline-offset: 3px; }
+
+.debug input, .debug button, .debug select {
   font: inherit;
   padding: 6px 9px;
   border-radius: 7px;
   border: 1px solid #ffffff4a;
 }
 
-.debug input {
+.debug input, .debug select {
   flex: 1;
   min-width: 0;
   background: #061925;
   color: white;
   color-scheme: dark;
+}
+
+.debug select {
+  max-width: 130px;
+  cursor: pointer;
 }
 
 .debug button {
@@ -283,8 +308,9 @@ canvas:active {
   left: 50%;
   top: 50%;
   transform: translate(-50%, -50%);
-  width: 22px;
-  height: 22px;
+  width: 26px;
+  height: 26px;
+  mask-image: radial-gradient(circle, transparent 5px, black 5.5px);
   pointer-events: none;
   background: linear-gradient(white, white) center / 100% 2px no-repeat,
               linear-gradient(white, white) center / 2px 100% no-repeat;
@@ -296,4 +322,162 @@ canvas:active {
     max-height: calc(50dvh - 76px);
     padding: 0 12px;
   }
+}
+
+.timeline {
+  position: fixed;
+  left: 50%;
+  bottom: max(18px, env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  box-sizing: border-box;
+  width: min(628px, 100vw - 24px);
+  padding: 10px 16px 12px;
+  border: 1px solid #ffffff38;
+  border-radius: 18px;
+  background: #0d2231eb;
+  color: #f8fcff;
+  box-shadow: 0 6px 24px #06132333;
+  font: 14px/1.4 system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
+  user-select: none;
+}
+
+.time-header, .time-actions, .calendar, .timeline button, #time-track div {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+
+.timeline button, .calendar {
+  min-width: 36px;
+  min-height: 38px;
+  border: 0;
+  border-radius: 10px;
+  font: inherit;
+  color: inherit;
+  background: transparent;
+  cursor: pointer;
+}
+
+.timeline button:hover:not(:disabled), .calendar:hover { background: #ffffff1a; }
+.timeline button:disabled { opacity: .4; cursor: default; }
+.timeline :focus-visible, .calendar:focus-within { outline: 2px solid #fbd296; outline-offset: 1px; }
+.timeline svg {
+  width: 20px;
+  height: 20px;
+  stroke-width: 1.7;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  fill: none;
+}
+
+.calendar {
+  position: relative;
+  padding: 0 5px;
+  font-size: 17px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.calendar svg, #clock-state { color: #8ce4cf; }
+.calendar input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+  box-sizing: border-box;
+}
+.calendar input::-webkit-calendar-picker-indicator {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  background: none;
+  padding: 0;
+  margin: 0;
+  cursor: pointer;
+}
+
+.time-actions { margin-left: auto; gap: 10px; }
+#clock-state { font-size: 13px; min-width: 38px; text-align: center; }
+#live { border: 1px solid #ffffff45; padding: 0 12px; }
+#play { background: #8ce4cf; color: #0c2b35; padding: 0 14px; font-weight: 650; }
+#play:hover:not(:disabled) { background: #b5f3e4; }
+#play svg { fill: currentColor; stroke: none; width: 16px; }
+#play[aria-pressed="true"] .play-symbol, #play[aria-pressed="false"] .pause-symbol { display: none; }
+
+#minutes {
+  display: block;
+  appearance: none;
+  width: 100%;
+  height: 34px;
+  padding: 0;
+  margin: 4px 0 0;
+  touch-action: none;
+  cursor: pointer;
+  background: linear-gradient(to right, #8ce4cf var(--position), #526a78 var(--position)) center / 100% 4px no-repeat;
+}
+#minutes::-webkit-slider-thumb {
+  appearance: none;
+  box-sizing: border-box;
+  width: 17px;
+  height: 17px;
+  border: 2px solid #b4f2e4;
+  border-radius: 50%;
+  background: #fff;
+}
+#minutes::-moz-range-thumb {
+  box-sizing: border-box;
+  width: 17px;
+  height: 17px;
+  border: 2px solid #b4f2e4;
+  border-radius: 50%;
+  background: #fff;
+}
+#time-track div { justify-content: space-between; color: #b8ced9; font-size: 12px; }
+
+.timeline.folded { width: max-content; padding: 3px 6px 3px 10px; border-radius: 14px; }
+.folded #prev-day, .folded #next-day, .folded .time-actions, .folded #time-track,
+.folded .calendar svg, .folded .calendar input { display: none; }
+.folded .calendar { pointer-events: none; font-size: 15px; }
+.folded #time-toggle svg { transform: rotate(180deg); }
+
+@media (max-width: 1100px) {
+  .sources-link:not([hidden]) { top: max(14px, env(safe-area-inset-top)); bottom: auto; }
+}
+
+@media (max-width: 940px) {
+  .timeline { padding: 6px 12px 10px; bottom: max(10px, env(safe-area-inset-bottom)); }
+  .time-header { flex-wrap: wrap; gap: 2px; justify-content: space-between; }
+  .calendar { font-size: 15px; padding: 0; }
+  .time-actions { order: 1; width: 100%; justify-content: space-between; margin-top: 4px; }
+  .timeline button { min-height: 40px; }
+  #time-track div { font-size: 11px; }
+}
+
+@media (max-width: 650px) {
+  .sources-link span { position: absolute; clip-path: inset(50%); }
+  .sources-link:not([hidden]) { width: 42px; height: 42px; justify-content: center; }
+  .debug[open] { width: min(300px, 100vw - 76px); }
+}
+
+@media (min-width: 651px) and (max-width: 1290px) {
+  body:has(.debug[open]) .timeline {
+    left: calc(50% + 152px);
+    width: min(590px, 100vw - 350px);
+  }
+  body:has(.debug[open]) .timeline.folded { width: max-content; }
+}
+
+@media (min-width: 1101px) and (max-width: 1290px) {
+  body:has(.debug[open]) .timeline { left: calc(50% + 108px); }
+}
+
+@media (max-width: 355px) {
+  .calendar svg { display: none; }
+  .calendar { font-size: 14px; }
+  .time-header > button { min-width: 30px; padding: 0 4px; }
 }
