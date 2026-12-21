@@ -1,12 +1,12 @@
 import { layers } from './terrain.js';
 
-const high = { name: '電腦畫質', grid: layers, scale: 1, fps: Infinity,
+const high = { name: '電腦畫質', grid: layers, scale: 1, fps: Infinity, clouds: '體積雲',
                starLimit: 6.5, galaxy: 'milky-way.jpg' };
 const low = {
   name: '省電畫質',
   grid: layers.map(({ radius, step }) => ({ radius, step: step * 2 })),
   scale: 0.75,
-  fps: 30,
+  fps: 30, clouds: '單層雲面',
   starLimit: 5, galaxy: 'milky-way-low.jpg',
 };
 

@@ -70,7 +70,20 @@ canvas:active {
   cursor: pointer;
 }
 
-.sources-link:hover, #sources button:hover {
+.galaxy-credit {
+  position: fixed;
+  right: max(12px, env(safe-area-inset-right));
+  top: max(14px, env(safe-area-inset-top));
+  padding: 9px 12px;
+  border-radius: 18px;
+  background: #0d2231d9;
+  color: #f8fcff;
+  font: 13px/1.4 system-ui, sans-serif;
+  text-underline-offset: 3px;
+  white-space: nowrap;
+}
+
+.galaxy-credit:hover, .sources-link:hover, #sources button:hover {
   background: #173f50;
 }
 
@@ -271,8 +284,12 @@ canvas:active {
   border-bottom: 1px solid #badfed35;
 }
 
-#galaxy { min-width: 54px; }
-#galaxy[aria-pressed="false"] { background: #b8ced9; }
+#galaxy, #clouds { min-width: 54px; }
+#galaxy[aria-pressed="false"], #clouds[aria-pressed="false"] { background: #b8ced9; }
+#cloudtop { max-width: 78px; text-align: right; }
+.cloud-info { border-bottom: 1px solid #badfed35; }
+.cloud-info dl { margin: 8px 0; }
+.cloud-info .body-jump { padding: 4px 0; border: none; }
 #body-position:not(:empty) { display: block; color: #8ce4cf; margin-top: 8px; }
 #sources a { color: #94e5d5; text-underline-offset: 3px; }
 
@@ -447,6 +464,7 @@ canvas:active {
 
 @media (max-width: 1100px) {
   .sources-link:not([hidden]) { top: max(14px, env(safe-area-inset-top)); bottom: auto; }
+  .galaxy-credit { right: calc(115px + env(safe-area-inset-right)); }
 }
 
 @media (max-width: 940px) {
@@ -459,6 +477,17 @@ canvas:active {
 }
 
 @media (max-width: 650px) {
+  .galaxy-credit {
+    right: calc(62px + env(safe-area-inset-right));
+    font-size: 12px;
+    padding: 12px 9px;
+  }
+  .galaxy-credit:not([hidden]) ~ .debug[open] {
+    top: calc(max(14px, env(safe-area-inset-top)) + 50px);
+  }
+  .galaxy-credit:not([hidden]) ~ .debug[open] .debug-body {
+    max-height: calc(min(50dvh, 100dvh - 140px) - 76px);
+  }
   .sources-link span { position: absolute; clip-path: inset(50%); }
   .sources-link:not([hidden]) { width: 42px; height: 42px; justify-content: center; }
   .debug[open] { width: min(300px, 100vw - 76px); }

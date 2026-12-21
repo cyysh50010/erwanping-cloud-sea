@@ -2,7 +2,7 @@ export function revealScene(metadata) {
   const link = document.querySelector('.sources-link');
   const dialog = document.querySelector('#sources');
   dialog.querySelector('.credit').textContent = metadata.attribution;
-  for (const link of dialog.querySelectorAll('a[data-url]')) {
+  for (const link of document.querySelectorAll('a[data-url]')) {
     link.href = link.dataset.url;
     link.target = '_blank';
     link.rel = 'noopener noreferrer';

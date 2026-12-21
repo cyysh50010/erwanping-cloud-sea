@@ -1,4 +1,5 @@
 import * as THREE from '../vendor/three/three.module.js';
+import { earthRadius } from './config.js';
 
 export const layers = [
   { radius: 4000, step: 40 },
@@ -104,22 +105,32 @@ function groundMaterial(radius) {
   return new THREE.ShaderMaterial({
     uniforms: {
       radius: { value: radius }, grain: { value: grainTexture() },
+      useClouds: { value: false }, earth: { value: earthRadius }, cloudTop: { value: 0 },
+      screen: { value: new THREE.Vector2() }, sea: { value: null },
       sunDirection: { value: new THREE.Vector3() }, sunlight: { value: 0 },
       moonDirection: { value: new THREE.Vector3() }, moonlight: { value: 0 },
       ambient: { value: new THREE.Vector3() }, direct: { value: new THREE.Vector3() },
       airNear: { value: new THREE.Vector3() }, airFar: { value: new THREE.Vector3() },
     },
     vertexShader: `
+      uniform bool useClouds;
+      uniform float earth;
       varying vec3 p;
       varying vec3 n;
       void main() {
         p = position;
         n = normalize(normal);
-        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.);
+        vec3 projected = position;
+        if (useClouds) projected.y -= dot(p.xz, p.xz) / (2. * earth);
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(projected, 1.);
       }
     `,
     fragmentShader: `
       uniform sampler2D grain;
+      uniform bool useClouds;
+      uniform float cloudTop;
+      uniform sampler2D sea;
+      uniform vec2 screen;
       uniform float radius;
       uniform vec3 sunDirection;
       uniform vec3 moonDirection;
@@ -150,6 +161,14 @@ function groundMaterial(radius) {
         vec3 haze = mix(airNear, airFar, smoothstep(0.0, 19.0, distanceKm));
         vec3 air = sRGBTransferEOTF(vec4(haze, 1.)).rgb;
         gl_FragColor = vec4(mix(air, ground, transmission), 1.);
+        if (useClouds && p.y < cloudTop + 40.) {
+          // At the actual terrain fragment, p.y is still geodetic height.
+          // Compare the integrated front of the cloud to this full-res depth.
+          vec4 cloud = texture2D(sea, gl_FragCoord.xy / screen);
+          float delta = cloudTop + 80. * (cloud.a - .5) - p.y;
+          float cover = smoothstep(-5., 14., delta);
+          gl_FragColor.rgb = mix(gl_FragColor.rgb, sRGBTransferEOTF(cloud).rgb, cover);
+        }
         #include <colorspace_fragment>
       }
     `,
