@@ -5,6 +5,8 @@ import { createClouds } from '../site/js/clouds.js';
 import { cloudMotion } from '../site/js/cloud-model.js';
 import { createTerrain } from '../site/js/terrain.js';
 import { earthRadius } from '../site/js/config.js';
+import { createSun } from '../site/js/sky.js';
+import { createNight } from '../site/js/night.js';
 
 test('volume pass follows the drawing buffer and toggles curvature without rewriting the terrain', () => {
   const terrain = createTerrain({ meta: { radius: 40 }, height: () => 1850 }, [{ radius: 40, step: 40 }]);
@@ -32,7 +34,8 @@ test('volume pass follows the drawing buffer and toggles curvature without rewri
   assert.equal(rim.visible, false);
   assert.equal(ground.useClouds.value, false);
   options.enabled = true;
-  draw(renderer, null, cloudMotion(10));
+  const moon = { altitude: 40, fraction: 1 };
+  draw(renderer, null, cloudMotion(10), { altitude: 2.76, azimuth: 295 }, moon);
   assert.equal(count, 1);
   assert.equal(target, null);
   assert.equal(rim.visible, true);
@@ -41,10 +44,14 @@ test('volume pass follows the drawing buffer and toggles curvature without rewri
   assert.equal(pass.earth, ground.earth);
   assert.equal(pass.gap.value, 1996.35 - 1800);
   assert.equal(pass.seconds.value, 10);
+  assert.ok(pass.warmth.value > .9);
+  assert.equal(pass.moonGlow.value, 0);
   assert.ok(Math.abs(pass.drift.value.length() - 50) < 1e-10);
   size.set(1301, 805);
   options.top = 1500;
-  draw(renderer, null, cloudMotion(12));
+  draw(renderer, null, cloudMotion(12), { altitude: -30, azimuth: 0 }, moon);
+  assert.equal(pass.warmth.value, 0);
+  assert.equal(pass.moonGlow.value, 1);
   assert.equal(pass.gap.value, 1996.35 - 1500);
   assert.equal(ground.cloudTop.value, 1500);
   options.enabled = false;
@@ -53,4 +60,19 @@ test('volume pass follows the drawing buffer and toggles curvature without rewri
   assert.equal(ground.useClouds.value, false);
   assert.equal(rim.visible, false);
   assert.deepEqual(terrain.geometry.attributes.position.array, positions);
+});
+
+test('the distant cloud surface covers celestial disks and points but respects terrain depth', () => {
+  const terrain = createTerrain({ meta: { radius: 40 }, height: () => 0 }, [{ radius: 40, step: 40 }]);
+  const scene = new THREE.Scene();
+  const sun = createSun(terrain);
+  const night = createNight(terrain, sun.sky, new Uint8Array(0), new THREE.Texture(),
+    new THREE.Texture(), { scale: 1, starLimit: 6.5 });
+  createClouds(scene, terrain, { y: 1996.35 }, { enabled: true, top: 1800 });
+  const rim = scene.children[0];
+  assert.ok(rim.material.depthTest && rim.material.transparent);
+  for (const body of [sun.mesh, night.points, night.disk]) {
+    assert.ok(body.material.transparent && !body.material.depthWrite);
+    assert.ok(rim.renderOrder > body.renderOrder);
+  }
 });

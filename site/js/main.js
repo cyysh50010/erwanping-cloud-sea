@@ -98,7 +98,7 @@ async function start() {
     const d = direction(view.bearing, view.pitch);
     camera.lookAt(eye.x + d.x, eye.y + d.y, eye.z + d.z);
     const motion = cloudMotion(now / 1000);
-    if (drawClouds) drawClouds(renderer, camera, motion);
+    if (drawClouds) drawClouds(renderer, camera, motion, sunPosition, nightPosition.moon);
     renderer.render(scene, camera);
     if (firstFrame) {
       firstFrame = false;

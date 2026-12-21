@@ -6,6 +6,9 @@ export const volumeFragment = `
   uniform sampler3D lattice;
   uniform vec2 drift;
   uniform float seconds, earth, gap;
+  uniform vec2 heading;
+  uniform vec3 shade, lit, horizon, sunHorizon, airNear, airFar;
+  uniform float warmth, moonGlow;
   varying vec3 ray;
 
   float noiseAt(vec3 p) {
@@ -31,10 +34,11 @@ export const volumeFragment = `
   void main() {
     vec3 d = normalize(ray);
     float k = -d.y;
-    float horizon = sqrt(2. * gap / earth);
-    vec3 haze = vec3(.82, .89, .96);
-    if (k < horizon) {
-      gl_FragColor = vec4(haze, .5);
+    float facing = max(0., dot(d.xz, heading) / max(.001, length(d.xz)));
+    float wide = facing * facing * facing;
+    vec3 rim = mix(horizon, sunHorizon, wide);
+    if (k < sqrt(2. * gap / earth)) {
+      gl_FragColor = vec4(rim, .5);
       return;
     }
     // Stable inverse of the curved ray height, including distant tangencies.
@@ -50,9 +54,8 @@ export const volumeFragment = `
       float surface = relief(p, detail) * reliefScale;
       float density = smoothstep(-5., 9., surface - h);
       if (density > .001) {
-        // Short light probe toward a fixed afternoon key light. The deeper
-        // samples contribute softer, cooler light than exposed peaks.
-        float shadow = relief(p + vec3(-34., 22., 14.), detail) * reliefScale;
+        // Probe the density toward the sun. Peaks receive the most direct light.
+        float shadow = relief(p + vec3(heading * 40., 14.), detail) * reliefScale;
         float light = smoothstep(-17., 21., h + 10. - shadow);
         float weight = (1. - opacity) * (1. - exp(-density * 1.3));
         opacity += weight;
@@ -63,13 +66,27 @@ export const volumeFragment = `
     }
     float level = depth / max(.01, opacity);
     float value = brightness / max(.01, opacity);
-    vec3 color = mix(vec3(.48, .60, .75), vec3(1.06, 1.035, .985), value);
+    vec3 color = mix(shade, lit, value);
+    // At low sun angles, a broad amber band surrounds a brighter path
+    // directly beneath the sun. Moonlight also reaches the opposite sky.
+    float path = warmth * (.24 * wide + .76 * pow(facing, 22.));
+    vec3 amber = mix(vec3(.67, .25, .14), vec3(1.15, .85, .42), value);
+    color = mix(color, amber, path);
+    // Forward scattering brightens the low sun's path, tapering toward
+    // the viewer as well as to either side of the solar azimuth.
+    float scatter = warmth * pow(max(0., dot(d.xz, heading)), 22.);
+    color += scatter * vec3(.26, .28, .17) * (.8 + .2 * value);
+    color += moonGlow * vec3(.065, .113, .185) * (.5 + .9 * value);
+
+    vec3 haze = mix(airNear, airFar, smoothstep(0., 19000., mean));
+    haze = mix(haze, rim, smoothstep(6000., 23000., mean));
     color = mix(color, haze, 1. - exp(-mean * .000076));
+    color = mix(color, rim, smoothstep(18000., 41000., mean));
     gl_FragColor = vec4(color, .5 + level / 80.);
   }
 `;
 
-// The disk and point materials stay in their original transparent pass.
+// Clip only the submerged part of a disk, leaving its exposed limb visible.
 export const horizonFragment = `
   uniform sampler2D sea;
   uniform vec2 screen;

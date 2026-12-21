@@ -1,6 +1,7 @@
 import * as THREE from '../vendor/three/three.module.js';
 import { vertexShader } from './sky.js';
 import { noiseBytes } from './cloud-noise.js';
+import { cloudSettings } from './cloud-colors.js';
 import { volumeFragment, horizonFragment } from './cloud-shaders.js';
 
 function quad(uniforms, fragmentShader, transparent) {
@@ -31,12 +32,25 @@ export function createClouds(scene, terrain, eye, options) {
   const pass = new THREE.Scene();
   pass.add(quad(uniforms, volumeFragment, false));
   const rim = quad(uniforms, horizonFragment, true);
-  rim.renderOrder = -1;
+  // Transparent sky objects don't write depth. Composite the cloud horizon
+  // last, pixel by pixel, while the mountains still occlude the distant sky.
+  rim.renderOrder = 3;
   scene.add(rim);
 
-  return (renderer, camera, motion) => {
+  let lastSun;
+  return (renderer, camera, motion, sun, moon) => {
     rim.visible = ground.useClouds.value = options.enabled;
     if (!options.enabled) return;
+    // Both ephemerides are refreshed together. Camera motion and cloud drift
+    // alone need neither new astronomy readings nor new palette allocations.
+    if (lastSun !== sun) {
+      const light = cloudSettings(sun.altitude, sun.azimuth, moon.altitude, moon.fraction);
+      for (const [name, value] of Object.entries(light)) {
+        uniforms[name] ??= {};
+        uniforms[name].value = value;
+      }
+      lastSun = sun;
+    }
     const size = renderer.getDrawingBufferSize(ground.screen.value);
     target.setSize(Math.ceil(size.x / 2), Math.ceil(size.y / 2));
     uniforms.gap.value = eye.y - options.top;
