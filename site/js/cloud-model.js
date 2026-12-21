@@ -20,3 +20,19 @@ export function cloudMotion(seconds) {
   const component = distance * Math.SQRT1_2;
   return { seconds, distance, x: -component, z: component };
 }
+
+// Use the page's monotonic clock. Integrate the old rate up to each state
+// transition, regardless of where the user sets the astronomical clock.
+export function createCloudClock() {
+  let anchor = 0, seconds = 0, rate = 1;
+  return (now, state) => {
+    const nextRate = state === '縮時' ? 20 : 1;
+    const current = seconds + (now - anchor) * rate / 1000;
+    if (nextRate !== rate) {
+      seconds = current;
+      anchor = now;
+      rate = nextRate;
+    }
+    return { ...cloudMotion(current), rate };
+  };
+}

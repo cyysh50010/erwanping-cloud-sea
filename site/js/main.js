@@ -12,7 +12,7 @@ import { solarObserver, nightObserver } from './ephemeris.js';
 import { createSun } from './sky.js';
 import { createNight } from './night.js';
 import { createClouds } from './clouds.js';
-import { cloudOptions, cloudMotion } from './cloud-model.js';
+import { cloudOptions, createCloudClock } from './cloud-model.js';
 
 async function load(path) {
   const response = await fetch(new URL(path, import.meta.url));
@@ -48,8 +48,11 @@ async function start() {
   const eye = eyePosition(field, viewpoint);
   const clouds = cloudOptions(params);
   const debugEnabled = params.get('debug') === '1';
-  const drawClouds = quality.clouds && (clouds.enabled || debugEnabled)
-    ? createClouds(scene, terrain, eye, clouds) : null;
+  const drawClouds = clouds.enabled || debugEnabled
+    ? createClouds(scene, terrain, eye, clouds, quality.clouds) : null;
+  const cloudClock = createCloudClock();
+  const credit = document.querySelector('.galaxy-credit');
+  const { showGalaxy, galaxyStrength } = sun.sky.material.uniforms;
   const clock = createClock(params.get('t'));
   const sunAt = solarObserver(eye.y);
   const nightAt = nightObserver(eye.y);
@@ -59,10 +62,12 @@ async function start() {
   const view = new View();
   view.applyDebug(params);
   const dragging = attachControls(canvas, view, invalidate);
-  const timeline = createTimeline(clock, quality, view, invalidate);
+  const timeline = createTimeline(clock, quality, view, () => {
+    cloudClock(performance.now(), clock.state);
+    invalidate();
+  });
   const debug = debugEnabled
-    ? createDebug(view, eye, field, invalidate, quality, clock,
-                  sun.sky.material.uniforms.showGalaxy, clouds) : null;
+    ? createDebug(view, eye, field, invalidate, quality, clock, showGalaxy, clouds) : null;
   let sunPosition, nightPosition, lastSecond, lastState;
   let firstFrame = true;
   let pending = false;
@@ -97,7 +102,9 @@ async function start() {
     }
     const d = direction(view.bearing, view.pitch);
     camera.lookAt(eye.x + d.x, eye.y + d.y, eye.z + d.z);
-    const motion = cloudMotion(now / 1000);
+    const hideCredit = !showGalaxy.value || galaxyStrength.value <= 0;
+    if (credit.hidden !== hideCredit) credit.hidden = hideCredit;
+    const motion = cloudClock(performance.now(), clock.state);
     if (drawClouds) drawClouds(renderer, camera, motion, sunPosition, nightPosition.moon);
     renderer.render(scene, camera);
     if (firstFrame) {

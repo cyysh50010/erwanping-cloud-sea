@@ -13,7 +13,7 @@ function quad(uniforms, fragmentShader, transparent) {
   return mesh;
 }
 
-export function createClouds(scene, terrain, eye, options) {
+export function createClouds(scene, terrain, eye, options, method) {
   const side = 128;
   const noise = new THREE.Data3DTexture(noiseBytes(side), side, side, side);
   noise.format = THREE.RedFormat;
@@ -30,7 +30,9 @@ export function createClouds(scene, terrain, eye, options) {
   };
   ground.sea.value = target.texture;
   const pass = new THREE.Scene();
-  pass.add(quad(uniforms, volumeFragment, false));
+  const surface = quad(uniforms, volumeFragment, false);
+  if (method === '單層雲面') surface.material.defines.SINGLE_LAYER = 1;
+  pass.add(surface);
   const rim = quad(uniforms, horizonFragment, true);
   // Transparent sky objects don't write depth. Composite the cloud horizon
   // last, pixel by pixel, while the mountains still occlude the distant sky.

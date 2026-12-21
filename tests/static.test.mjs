@@ -21,6 +21,14 @@ test('site contains a loader, accessible source dialog, and the local license', 
   assert.match(meta.attribution, /SRTM.*GMTED2010.*U\.S\. Geological Survey/);
 });
 
+test('the Milky Way credit is a separate link outside the source dialog', async () => {
+  const html = await readFile(join(root, 'index.html'), 'utf8');
+  const credit = html.split('<dialog')[0].match(/<a [^>]+>銀河圖：ESO\/S\. Brunier<\/a>/);
+  assert.ok(credit);
+  assert.ok(credit[0].includes('data-url="https://www.eso.org/public/images/eso0932a/"'));
+  assert.match(credit[0], /hidden/);
+});
+
 test('the entire static folder fits the budget, with no absolute runtime resource paths', async () => {
   let total = 0;
   for (const name of await readdir(root, { recursive: true })) {

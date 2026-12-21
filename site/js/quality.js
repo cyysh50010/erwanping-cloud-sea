@@ -6,7 +6,7 @@ const low = {
   name: '省電畫質',
   grid: layers.map(({ radius, step }) => ({ radius, step: step * 2 })),
   scale: 0.75,
-  fps: 30,
+  fps: 30, clouds: '單層雲面',
   starLimit: 5, galaxy: 'milky-way-low.jpg',
 };
 

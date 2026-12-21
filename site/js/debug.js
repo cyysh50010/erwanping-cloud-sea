@@ -43,7 +43,7 @@ function cloudPanel(panel, options, field, eye, view, method, invalidate) {
     <dl>
       <dt>準星命中</dt><dd id="hit"></dd>
       <dt>雲的畫法</dt><dd>${method}</dd>
-      <dt>雲流動倍率</dt><dd>1 倍</dd>
+      <dt>雲流動倍率</dt><dd id="cloud-rate"></dd>
       <dt>雲時鐘</dt><dd id="cloud-time"></dd>
       <dt>雲紋累計位移</dt><dd id="cloud-distance"></dd>
     </dl>`;
@@ -51,6 +51,7 @@ function cloudPanel(panel, options, field, eye, view, method, invalidate) {
   const button = section.querySelector('button');
   const height = section.querySelector('input');
   const hit = section.querySelector('#hit');
+  const rate = section.querySelector('#cloud-rate');
   const seconds = section.querySelector('#cloud-time');
   const distance = section.querySelector('#cloud-distance');
   function sync() {
@@ -76,8 +77,12 @@ function cloudPanel(panel, options, field, eye, view, method, invalidate) {
   height.addEventListener('keydown', event => {
     if (event.key === 'Enter') update(true);
   });
-  let lastRay, tick;
+  let lastRay, tick, lastRate;
   return motion => {
+    if (motion.rate !== lastRate) {
+      rate.textContent = motion.rate + ' 倍';
+      lastRate = motion.rate;
+    }
     const key = [view.bearing, view.pitch, options.top, options.enabled].join('/');
     if (key !== lastRay) {
       const result = cloudHit(field, eye, view.bearing, view.pitch, options.top, options.enabled);
@@ -160,7 +165,7 @@ export function createDebug(view, eye, field, invalidate, quality, clock, showGa
   cross.setAttribute('aria-hidden', 'true');
   document.body.append(panel);
   if (clouds.crosshair) document.body.append(cross);
-  const updateClouds = quality.clouds && cloudPanel(panel, clouds, field, eye, view, quality.clouds, invalidate);
+  const updateClouds = cloudPanel(panel, clouds, field, eye, view, quality.clouds, invalidate);
   const input = panel.querySelector('#target');
   panel.querySelector('form').addEventListener('submit', event => {
     event.preventDefault();
@@ -210,7 +215,7 @@ export function createDebug(view, eye, field, invalidate, quality, clock, showGa
       .map(id => panel.querySelector('#' + id));
   return (now, sun, night, motion) => {
     meter.record(now);
-    if (updateClouds) updateClouds(motion);
+    updateClouds(motion);
     show(bearing, (Number(view.bearing.toFixed(2)) % 360).toFixed(2) + '°');
     show(pitch, view.pitch.toFixed(2) + '°');
     show(fov, view.fov.toFixed(1) + '°');

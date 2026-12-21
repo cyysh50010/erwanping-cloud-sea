@@ -7,6 +7,26 @@ import { createTerrain } from '../site/js/terrain.js';
 import { earthRadius } from '../site/js/config.js';
 import { createSun } from '../site/js/sky.js';
 import { createNight } from '../site/js/night.js';
+import { selectQuality } from '../site/js/quality.js';
+
+test('low quality draws a single layer with the same light and cloud clock as the volume', () => {
+  const low = selectQuality(null, 375, true);
+  assert.equal(low.clouds, '單層雲面');
+  for (const q of [low, selectQuality(null, 1920, false)]) {
+    const terrain = createTerrain({ meta: { radius: 40 }, height: () => 0 }, [{ radius: 40, step: 40 }]);
+    const draw = createClouds(new THREE.Scene(), terrain, { y: 1996 }, { enabled: true, top: 1800 }, q.clouds);
+    let material;
+    draw({
+      getDrawingBufferSize: size => size.set(375, 812),
+      setRenderTarget() {},
+      render(pass) { material = pass.children[0].material; },
+    }, null, cloudMotion(100), { azimuth: 245, altitude: 1 }, { altitude: -5, fraction: 1 });
+    assert.equal(Boolean(material.defines.SINGLE_LAYER), q === low);
+    assert.equal(material.uniforms.seconds.value, 100);
+    assert.equal(material.uniforms.warmth.value, 1);
+    assert.equal(terrain.material.uniforms.useClouds.value, true);
+  }
+});
 
 test('volume pass follows the drawing buffer and toggles curvature without rewriting the terrain', () => {
   const terrain = createTerrain({ meta: { radius: 40 }, height: () => 1850 }, [{ radius: 40, step: 40 }]);

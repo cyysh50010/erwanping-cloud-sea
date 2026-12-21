@@ -45,6 +45,14 @@ export const volumeFragment = `
     float mean = 2. * gap / (k + sqrt(max(0., k*k - 2.*gap/earth)));
     float reliefScale = 1. - smoothstep(10000., 23500., mean);
     float detail = 1. - smoothstep(3000., 12500., mean);
+    #ifdef SINGLE_LAYER
+    // One curved sheet. Sample the moving field at the mean height and
+    // use the sunward slope for shading, without marching through a volume.
+    vec3 p = vec3(mean * d.xz - drift, 0.);
+    float level = relief(p, detail) * reliefScale;
+    float ahead = relief(p + vec3(heading * 40., 0.), detail) * reliefScale;
+    float value = clamp(.72 + level / 78. + (level - ahead) / 62., 0., 1.);
+    #else
     float opacity = 0., depth = 0., brightness = 0.;
     for (int i=0; i<20; i++) {
       float h = 38. - float(i) * 4.;
@@ -66,6 +74,7 @@ export const volumeFragment = `
     }
     float level = depth / max(.01, opacity);
     float value = brightness / max(.01, opacity);
+    #endif
     vec3 color = mix(shade, lit, value);
     // At low sun angles, a broad amber band surrounds a brighter path
     // directly beneath the sun. Moonlight also reaches the opposite sky.
