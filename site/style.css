@@ -271,8 +271,12 @@ canvas:active {
   border-bottom: 1px solid #badfed35;
 }
 
-#galaxy { min-width: 54px; }
-#galaxy[aria-pressed="false"] { background: #b8ced9; }
+#galaxy, #clouds { min-width: 54px; }
+#galaxy[aria-pressed="false"], #clouds[aria-pressed="false"] { background: #b8ced9; }
+#cloudtop { max-width: 78px; text-align: right; }
+.cloud-info { border-bottom: 1px solid #badfed35; }
+.cloud-info dl { margin: 8px 0; }
+.cloud-info .body-jump { padding: 4px 0; border: none; }
 #body-position:not(:empty) { display: block; color: #8ce4cf; margin-top: 8px; }
 #sources a { color: #94e5d5; text-underline-offset: 3px; }
 

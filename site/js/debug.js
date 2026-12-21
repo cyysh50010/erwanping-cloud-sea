@@ -1,4 +1,6 @@
 import { viewpoint } from './config.js';
+import { cloudHit } from './cloud-hit.js';
+import { clampTop } from './cloud-model.js';
 
 // Count rendered frames in a time window, including any slow or missed frames.
 export class FrameRate {
@@ -30,7 +32,70 @@ export function debugStartsOpen(width, touchPoints) {
   return width >= 900 && !touchPoints;
 }
 
-export function createDebug(view, eye, radius, invalidate, quality, clock, showGalaxy) {
+function cloudPanel(panel, options, field, eye, view, method, invalidate) {
+  const section = document.createElement('section');
+  section.className = 'cloud-info';
+  section.innerHTML = `
+    <div class="body-jump"><span>雲海</span><button id="clouds" aria-label="雲海"></button></div>
+    <label class="body-jump">雲頂平均高度
+      <input id="cloudtop" type="number" min="1200" max="1920" step="1" inputmode="numeric"> 公尺
+    </label>
+    <dl>
+      <dt>準星命中</dt><dd id="hit"></dd>
+      <dt>雲的畫法</dt><dd>${method}</dd>
+      <dt>雲流動倍率</dt><dd>1 倍</dd>
+      <dt>雲時鐘</dt><dd id="cloud-time"></dd>
+      <dt>雲紋累計位移</dt><dd id="cloud-distance"></dd>
+    </dl>`;
+  panel.querySelector('.angles').after(section);
+  const button = section.querySelector('button');
+  const height = section.querySelector('input');
+  const hit = section.querySelector('#hit');
+  const seconds = section.querySelector('#cloud-time');
+  const distance = section.querySelector('#cloud-distance');
+  function sync() {
+    button.setAttribute('aria-pressed', String(options.enabled));
+    button.textContent = options.enabled ? '開' : '關';
+    height.value = options.top;
+  }
+  sync();
+  button.addEventListener('click', () => {
+    options.enabled = !options.enabled;
+    sync();
+    invalidate();
+  });
+  function update(commit) {
+    // Let the user finish typing a four-digit height before clamping the field.
+    if (!commit && height.value.length < 4) return;
+    options.top = clampTop(height.value);
+    if (commit) sync();
+    invalidate();
+  }
+  height.addEventListener('input', () => update(false));
+  height.addEventListener('change', () => update(true));
+  height.addEventListener('keydown', event => {
+    if (event.key === 'Enter') update(true);
+  });
+  let lastRay, tick;
+  return motion => {
+    const key = [view.bearing, view.pitch, options.top, options.enabled].join('/');
+    if (key !== lastRay) {
+      const result = cloudHit(field, eye, view.bearing, view.pitch, options.top, options.enabled);
+      hit.textContent = result.kind + (result.distance === null ? '' :
+        ' ' + (Math.round(result.distance / 10) * 10).toLocaleString('en-US') + ' 公尺');
+      lastRay = key;
+    }
+    const value = motion.seconds.toFixed(1);
+    if (value !== tick) {
+      seconds.textContent = value + ' 秒';
+      distance.textContent = Math.round(motion.distance) + ' 公尺';
+      tick = value;
+    }
+  };
+}
+
+export function createDebug(view, eye, field, invalidate, quality, clock, showGalaxy, clouds) {
+  const radius = field.meta.radius;
   const panel = document.createElement('details');
   panel.open = debugStartsOpen(window.innerWidth, navigator.maxTouchPoints);
   panel.className = 'debug';
@@ -93,8 +158,10 @@ export function createDebug(view, eye, radius, invalidate, quality, clock, showG
   const cross = document.createElement('div');
   cross.className = 'crosshair';
   cross.setAttribute('aria-hidden', 'true');
-  document.body.append(panel, cross);
-  const input = panel.querySelector('input');
+  document.body.append(panel);
+  if (clouds.crosshair) document.body.append(cross);
+  const updateClouds = quality.clouds && cloudPanel(panel, clouds, field, eye, view, quality.clouds, invalidate);
+  const input = panel.querySelector('#target');
   panel.querySelector('form').addEventListener('submit', event => {
     event.preventDefault();
     view.jump(input.valueAsNumber);
@@ -141,8 +208,9 @@ export function createDebug(view, eye, radius, invalidate, quality, clock, showG
   const [moonAz, moonAlt, phase, moonEvents, starCount] =
     ['moon-az', 'moon-alt', 'moon-phase', 'moon-events', 'star-count']
       .map(id => panel.querySelector('#' + id));
-  return (now, sun, night) => {
+  return (now, sun, night, motion) => {
     meter.record(now);
+    if (updateClouds) updateClouds(motion);
     show(bearing, (Number(view.bearing.toFixed(2)) % 360).toFixed(2) + '°');
     show(pitch, view.pitch.toFixed(2) + '°');
     show(fov, view.fov.toFixed(1) + '°');
