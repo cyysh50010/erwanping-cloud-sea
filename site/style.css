@@ -76,6 +76,27 @@ canvas:active {
   bottom: max(12px, env(safe-area-inset-bottom));
   z-index: 1;
 }
+.weather:not([hidden]) { display: flex; gap: 8px; }
+#sound[aria-pressed="false"] .playing,
+#sound[aria-pressed="true"] .quiet { display: none; }
+#sound[aria-pressed="true"] { color: #8ce4cf; }
+#sound:disabled { cursor: progress; }
+#sound-notice {
+  position: fixed;
+  z-index: 3;
+  top: calc(max(14px, env(safe-area-inset-top)) + 56px);
+  left: 50%;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: calc(100vw - 60px);
+  padding: 10px 14px;
+  border-radius: 15px;
+  color: white;
+  background: #0d2231ef;
+  text-align: center;
+  font-size: 14px;
+  pointer-events: none;
+}
 .weather button {
   display: flex;
   align-items: center;
@@ -105,7 +126,7 @@ canvas:active {
 #weather-menu {
   position: absolute;
   bottom: calc(100% + 8px);
-  right: 0;
+  left: 0;
   width: 132px;
   padding: 5px;
   background: #102938f5;
@@ -122,7 +143,7 @@ canvas:active {
 }
 #weather-menu [aria-checked="true"] { color: #8ce4cf; }
 #weather-menu [aria-checked="true"]::after { content: '✓'; }
-#weather-menu button:hover, #weather:hover { background: #284858; }
+#weather-menu button:hover, #weather:hover, #sound:hover { background: #284858; }
 .weather button:focus-visible { outline: 2px solid #fbd296; }
 @media (max-width: 1100px) {
   .weather { right: max(12px, env(safe-area-inset-right)); }

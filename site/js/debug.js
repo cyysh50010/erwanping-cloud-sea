@@ -46,6 +46,10 @@ function cloudPanel(panel, options, field, eye, view, method, invalidate) {
       <dt>能見度</dt><dd id="visibility"></dd>
       <dt>目前雲頂</dt><dd id="current-top"></dd>
       <dt>雨滴數</dt><dd id="drops"></dd>
+      <dt>聲音狀態</dt><dd id="sound-state"></dd>
+      <dt>風／鳥／蟲／雨</dt><dd id="sound-levels"></dd>
+      <dt>輸出音量（1 秒）</dt><dd id="sound-rms">−∞</dd>
+      <dt>峰值（10 秒）</dt><dd id="sound-peak">−∞</dd>
       <dt>準星命中</dt><dd id="hit"></dd>
       <dt>雲的畫法</dt><dd>${method}</dd>
       <dt>雲流動倍率</dt><dd id="cloud-rate"></dd>

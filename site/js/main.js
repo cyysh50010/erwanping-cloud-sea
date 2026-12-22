@@ -17,6 +17,7 @@ import { createWeather, initialWeather } from './weather.js';
 import { updateWeather } from './weather-colors.js';
 import { createWeatherMenu } from './weather-ui.js';
 import { createRain } from './rain.js';
+import { createSound } from './sound.js';
 
 async function load(path) {
   const response = await fetch(new URL(path, import.meta.url));
@@ -61,7 +62,10 @@ async function start() {
   rain.mesh.material.uniforms.fogColor = terrain.material.uniforms.fogColor;
   scene.add(rain.mesh);
   createWeatherMenu(initial, name => {
-    weather.select(name, performance.now(), clouds.top);
+    const now = performance.now();
+    const air = weather.read(now, clouds.top);
+    if (air.name !== name) sound.capture(air);
+    weather.select(name, now, clouds.top);
     invalidate();
   });
   const credit = document.querySelector('.galaxy-credit');
@@ -81,6 +85,7 @@ async function start() {
   });
   const debug = debugEnabled
     ? createDebug(view, eye, field, invalidate, quality, clock, showGalaxy, clouds, params.get('panel') === '0') : null;
+  const sound = createSound(debugEnabled);
   let sunPosition, nightPosition, lastSecond, lastState;
   let firstFrame = true;
   let pending = false;
@@ -118,6 +123,7 @@ async function start() {
     // Weather advances on every rendered frame, independent of the ephemeris cache.
     const realTime = performance.now();
     const air = weather.read(realTime, clouds.top);
+    sound.update(sunPosition.altitude, air);
     updateWeather(terrain.material.uniforms, air, sunPosition, nightPosition.moon);
     const obscured = air.overcast === 1;
     sun.mesh.material.visible = night.disk.material.visible = night.points.material.visible = !obscured;

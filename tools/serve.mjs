@@ -10,6 +10,7 @@ const types = {
   '.json': 'application/json',
   '.bin': 'application/octet-stream',
   '.jpg': 'image/jpeg',
+  '.m4a': 'audio/mp4',
 };
 
 const port = Number(process.argv[2] || 8080);

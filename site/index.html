@@ -26,7 +26,16 @@
       <button role="menuitemradio" data-weather="fog" tabindex="-1">霧</button>
       <button role="menuitemradio" data-weather="rain" tabindex="-1">雨</button>
     </div>
+    <button id="sound" aria-pressed="false">
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M3 9h4l5-4v14l-5-4H3Z"/>
+        <path class="quiet" d="m16 9 6 6m0-6-6 6"/>
+        <path class="playing" d="M16 8q4 4 0 8m3-11q7 7 0 14"/>
+      </svg>
+      <span>開聲音</span>
+    </button>
   </div>
+  <div id="sound-notice" role="status" hidden></div>
   <section class="timeline" aria-label="臺灣時間" hidden>
     <div class="time-header">
       <button id="prev-day" aria-label="前一天" title="前一天">
@@ -115,6 +124,15 @@
       <h2>月面圖</h2>
       <p><a data-url="https://svs.gsfc.nasa.gov/4720/">CGI Moon Kit</a></p>
       <p>NASA’s Scientific Visualization Studio · <a data-url="https://www.nasa.gov/nasa-brand-center/images-and-media/">使用說明</a></p>
+    </section>
+    <section>
+      <h2>聲音</h2>
+      <p>風 · <a data-url="https://bigsoundbank.com/strong-wind-and-trees-2-s1451.html">Strong wind and trees #2</a></p>
+      <p>白天鳥叫 · <a data-url="https://bigsoundbank.com/forest-4-s2749.html">Forest #4</a></p>
+      <p>夜晚蟲鳴 · <a data-url="https://bigsoundbank.com/campaign-at-night-4-s1880.html">Campaign at Night #4</a></p>
+      <p>雨 · <a data-url="https://bigsoundbank.com/rain-on-puddle-s1290.html">Rain on Puddle</a></p>
+      <p>以上錄音均由 Joseph SARDIN 錄製，取自 <a data-url="https://bigsoundbank.com/">BigSoundBank</a>，
+        依 <a data-url="https://creativecommons.org/publicdomain/zero/1.0/">CC0 1.0</a> 提供，經剪輯與音量調整。</p>
     </section>
   </dialog>
   <p role="alert" hidden>無法顯示地形，請確認瀏覽器支援 WebGL 2，並從本機網站重新載入。</p>
