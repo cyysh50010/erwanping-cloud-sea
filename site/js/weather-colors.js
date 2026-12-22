@@ -6,11 +6,16 @@ export function weatherColors(altitude, azimuth, moonAltitude, fraction, weather
   const twilight = smooth((altitude + 12) / 11) * (1 - smooth((altitude - 1) / 13));
   const moon = smooth(moonAltitude / 12) * fraction * (1 - day);
   const warm = twilight * (.9 - .1 * Math.sin(azimuth * Math.PI / 180));
-  const fogColor = [
+  const original = [
     .006 + .011 * moon + .54 * day + .12 * warm,
     .008 + .016 * moon + .57 * day + .032 * warm,
     .013 + .023 * moon + .60 * day - .04 * warm,
   ].map(c => c * weather.brightness);
+  // Only the westward twilight in dense fog needs a softer tint. Keep its luminance.
+  const west = smooth(-Math.sin(azimuth * Math.PI / 180));
+  const grey = .2126 * original[0] + .7152 * original[1] + .0722 * original[2];
+  const amount = .52 * twilight * west * smooth((weather.density - .000652) / (.01304 - .000652));
+  const fogColor = original.map(c => c + (grey - c) * amount);
   return { fogColor, overhead: fogColor.map(c => c * (1.08 + .11 * day)) };
 }
 
@@ -51,5 +56,25 @@ export const fogShader = `
   }
   vec3 applyFog(vec3 linearColor, float metres, vec3 d) {
     return mix(fogLight(d), linearColor, exp(-fogDensity * metres));
+  }
+
+  // Same screen-space seed for land, low sky and sea. Less than half a code
+  // value either way, after the final conversion to display RGB.
+  float displayDither(vec2 pixel) {
+    float noise = fract(52.982 * fract(dot(pixel, vec2(.06711, .00584))));
+    return (noise - .5) * (.98 / 255.);
+  }
+`;
+
+// Fog is resolved at full resolution, so the 8-bit sea texture does not
+// quantize the smooth gradient before the final dither. Its alpha stays height.
+export const cloudFogShader = `
+  vec3 foggedCloud(vec4 cloud, vec3 d, float gap, float radius) {
+    vec3 linear = sRGBTransferEOTF(cloud).rgb;
+    float k = -d.y;
+    float drop = gap - (cloud.a - .5) * 80.;
+    float t = k < sqrt(2. * gap / radius) ? sqrt(2. * gap * radius)
+        : 2. * drop / (k + sqrt(max(0., k*k - 2.*drop/radius)));
+    return applyFog(linear, t, d);
   }
 `;

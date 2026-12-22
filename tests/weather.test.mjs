@@ -46,7 +46,8 @@ test('an interruption starts from the exact live parameters, including a custom 
 });
 
 test('only released weather is selectable and fixed cloud time is debug-only', () => {
-  for (const name of [null, 'abc', 'rain', 'storm', 'constructor']) assert.equal(initialWeather(name), 'clear');
+  for (const name of [null, 'abc', 'storm', 'constructor']) assert.equal(initialWeather(name), 'clear');
+  assert.equal(initialWeather('rain'), 'rain');
   assert.equal(initialWeather('fog'), 'fog');
   for (const n of ['-1', '100001', '', 'NaN', 'Infinity', ' ']) {
     assert.equal(fixedCloudTime(new URLSearchParams('debug=1&cloudtime=' + n)), null);

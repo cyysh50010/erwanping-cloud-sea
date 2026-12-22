@@ -8,6 +8,22 @@ import { cloudMotion } from '../site/js/cloud-model.js';
 import { createWeather } from '../site/js/weather.js';
 import { updateWeather } from '../site/js/weather-colors.js';
 
+test('static weather dither is applied once to final display RGB, never to the height buffer', () => {
+  const terrain = createTerrain({ meta: { radius: 40 }, height: () => 1850 }, [{ radius: 40, step: 40 }]);
+  const scene = new THREE.Scene();
+  const draw = createClouds(scene, terrain, { y: 1996 }, { enabled: true, top: 1800 });
+  draw({
+    getDrawingBufferSize(out) { return out.set(900, 600); },
+    setRenderTarget() {},
+    render(pass) { assert.doesNotMatch(pass.children[0].material.fragmentShader, /displayDither\(gl_FragCoord/); },
+  }, null, cloudMotion(10), { altitude: 43, azimuth: 180 }, { altitude: -10, fraction: 0 });
+  for (const mesh of [terrain, createSun(terrain).sky, scene.children[0]]) {
+    const shader = mesh.material.fragmentShader;
+    assert.equal(shader.match(/displayDither\(gl_FragCoord\.xy\)/g)?.length, 1);
+    assert.ok(shader.indexOf('displayDither(gl_FragCoord.xy)') > shader.indexOf('#include <colorspace_fragment>'));
+  }
+});
+
 for (const method of ['體積雲', '單層雲面']) {
   test(method + ' follows the same weather as the sky and terrain with a fixed sun', () => {
     const terrain = createTerrain({ meta: { radius: 40 }, height: () => 1850 }, [{ radius: 40, step: 40 }]);

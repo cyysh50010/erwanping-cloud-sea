@@ -45,6 +45,7 @@ function cloudPanel(panel, options, field, eye, view, method, invalidate) {
       <dt>天氣</dt><dd id="weather-state"></dd>
       <dt>能見度</dt><dd id="visibility"></dd>
       <dt>目前雲頂</dt><dd id="current-top"></dd>
+      <dt>雨滴數</dt><dd id="drops"></dd>
       <dt>準星命中</dt><dd id="hit"></dd>
       <dt>雲的畫法</dt><dd>${method}</dd>
       <dt>雲流動倍率</dt><dd id="cloud-rate"></dd>
@@ -85,7 +86,8 @@ function cloudPanel(panel, options, field, eye, view, method, invalidate) {
   const status = section.querySelector('#weather-state');
   const visibility = section.querySelector('#visibility');
   const currentTop = section.querySelector('#current-top');
-  return (motion, air) => {
+  const drops = section.querySelector('#drops');
+  return (motion, air, count) => {
     const percent = Math.floor(air.progress * 100);
     const text = weatherNames[air.name] + ' ' + percent + '%';
     const range = air.density ? Math.round(3.912 / air.density).toLocaleString('en-US') + ' 公尺' : '不限';
@@ -93,6 +95,7 @@ function cloudPanel(panel, options, field, eye, view, method, invalidate) {
     if (status.textContent !== text) status.textContent = text;
     if (visibility.textContent !== range) visibility.textContent = range;
     if (currentTop.textContent !== heightText) currentTop.textContent = heightText;
+    if (drops.textContent !== String(count)) drops.textContent = count;
     if (motion.rate !== lastRate) {
       rate.textContent = motion.rate + ' 倍';
       lastRate = motion.rate;
@@ -228,9 +231,9 @@ export function createDebug(view, eye, field, invalidate, quality, clock, showGa
   const [moonAz, moonAlt, phase, moonEvents, starCount] =
     ['moon-az', 'moon-alt', 'moon-phase', 'moon-events', 'star-count']
       .map(id => panel.querySelector('#' + id));
-  return (now, sun, night, motion, air) => {
+  return (now, sun, night, motion, air, drops) => {
     meter.record(now);
-    updateClouds(motion, air);
+    updateClouds(motion, air, drops);
     show(bearing, (Number(view.bearing.toFixed(2)) % 360).toFixed(2) + '°');
     show(pitch, view.pitch.toFixed(2) + '°');
     show(fov, view.fov.toFixed(1) + '°');

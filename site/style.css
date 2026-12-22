@@ -98,8 +98,9 @@ canvas:active {
   stroke-width: 1.65;
 }
 .weather svg:last-child { width: 14px; }
-#weather[data-weather="clear"] .fog-icon,
-#weather[data-weather="fog"] .clear-icon { display: none; }
+#weather:not([data-weather="clear"]) .clear-icon,
+#weather:not([data-weather="fog"]) .fog-icon,
+#weather:not([data-weather="rain"]) .rain-icon { display: none; }
 #weather[aria-expanded="true"] svg:last-child { transform: rotate(180deg); }
 #weather-menu {
   position: absolute;

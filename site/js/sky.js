@@ -67,7 +67,8 @@ export function createSun(terrain) {
         }
         // Stable, sub-pixel intensity variation avoids bands in dark gradients.
         float noise = fract(52.982 * fract(dot(gl_FragCoord.xy, vec2(0.06711, 0.00584))));
-        gl_FragColor = sRGBTransferEOTF(vec4(color + (noise - 0.5) / 255., 1.));
+        if (overcast == 0.) color += (noise - 0.5) / 255.;
+        gl_FragColor = sRGBTransferEOTF(vec4(color, 1.));
         if (overcast > 0.) {
           // Along the horizon sky rays also travel through the valley fog.
           float path = 20000. * (1. - smoothstep(0., .35, h));
@@ -75,6 +76,7 @@ export function createSun(terrain) {
           gl_FragColor.rgb = mix(fogLight(d), gl_FragColor.rgb, transmission);
         }
         #include <colorspace_fragment>
+        if (overcast > 0.) gl_FragColor.rgb += displayDither(gl_FragCoord.xy);
       }
     `,
   }));

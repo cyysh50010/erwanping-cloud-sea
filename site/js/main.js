@@ -16,6 +16,7 @@ import { cloudOptions, createCloudClock, fixedCloudTime } from './cloud-model.js
 import { createWeather, initialWeather } from './weather.js';
 import { updateWeather } from './weather-colors.js';
 import { createWeatherMenu } from './weather-ui.js';
+import { createRain } from './rain.js';
 
 async function load(path) {
   const response = await fetch(new URL(path, import.meta.url));
@@ -56,6 +57,9 @@ async function start() {
   const cloudClock = createCloudClock(fixedCloudTime(params));
   const initial = initialWeather(params.get('weather'));
   const weather = createWeather(initial);
+  const rain = createRain(quality.scale, params);
+  rain.mesh.material.uniforms.fogColor = terrain.material.uniforms.fogColor;
+  scene.add(rain.mesh);
   createWeatherMenu(initial, name => {
     weather.select(name, performance.now(), clouds.top);
     invalidate();
@@ -120,14 +124,19 @@ async function start() {
     const hideCredit = obscured || !showGalaxy.value || galaxyStrength.value <= 0;
     if (credit.hidden !== hideCredit) credit.hidden = hideCredit;
     const motion = cloudClock(realTime, clock.state);
+    const drops = rain.update(realTime, air.rain);
     if (drawClouds) drawClouds(renderer, camera, motion, sunPosition, nightPosition.moon, air.top);
     renderer.render(scene, camera);
     if (firstFrame) {
       firstFrame = false;
       requestAnimationFrame(() => revealScene(metadata));
     }
-    if (debug) debug(now, sunPosition, nightPosition, motion, air);
-    if (debug || gliding || clock.state === '縮時' || air.progress < 1 || (drawClouds && clouds.enabled)) {
+    if (debug) debug(now, sunPosition, nightPosition, motion, air, drops);
+    // With both clocks frozen, keep the exact presented frame until an input
+    // invalidates it. Camera inertia and real-time weather still animate.
+    const running = motion.rate !== 0 || clock.state !== '停住';
+    if (gliding || clock.state === '縮時' || air.progress < 1 || drops > 0 ||
+        (running && (debug || clouds.enabled))) {
       pending = true;
       requestAnimationFrame(draw);
     }
@@ -136,6 +145,7 @@ async function start() {
     const width = canvas.clientWidth, height = canvas.clientHeight;
     if (!width || !height) return;
     renderer.setSize(width, height, false);
+    rain.mesh.material.uniforms.viewport.value.set(width, height);
     camera.aspect = width / height;
     camera.updateProjectionMatrix();
     invalidate();

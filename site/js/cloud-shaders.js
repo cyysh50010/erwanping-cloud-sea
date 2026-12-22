@@ -1,10 +1,11 @@
-import { fogShader } from './weather-colors.js';
+import { fogShader, cloudFogShader } from './weather-colors.js';
 
 // The volume buffer stores display RGB and the effective cloud height in alpha.
 // No terrain or sky colors enter this buffer, so bilinear upsampling cannot
 // smear mountain silhouettes. The full-size terrain shader resolves contact.
 export const volumeFragment = `
-  ${fogShader}
+  uniform float overcast;
+  uniform vec3 fogColor;
   precision highp sampler3D;
   uniform sampler3D lattice;
   uniform vec2 drift;
@@ -43,7 +44,7 @@ export const volumeFragment = `
     if (k < sqrt(2. * gap / earth)) {
       if (overcast > 0.) {
         vec3 linear = mix(sRGBTransferEOTF(vec4(rim, 1.)).rgb, fogColor, overcast);
-        rim = sRGBTransferOETF(vec4(applyFog(linear, sqrt(2. * gap * earth), d), 1.)).rgb;
+        rim = sRGBTransferOETF(vec4(linear, 1.)).rgb;
       }
       gl_FragColor = vec4(rim, .5);
       return;
@@ -99,14 +100,11 @@ export const volumeFragment = `
     color = mix(color, haze, 1. - exp(-mean * .000076));
     color = mix(color, rim, smoothstep(18000., 41000., mean));
     if (overcast > 0.) {
-      // The sky palette and sea buffer are display RGB. Keep height in alpha
-      // and use the slant distance to the effective surface, not the ground behind it.
+      // Shade the surface here. Both full-resolution passes then use its height for fog.
       vec3 linear = sRGBTransferEOTF(vec4(color, 1.)).rgb;
       vec3 diffuse = fogColor * (.80 + level * .006);
       linear = mix(linear, diffuse, overcast);
-      float drop = gap - level;
-      float distanceToCloud = 2. * drop / (k + sqrt(max(0., k*k - 2.*drop/earth)));
-      color = sRGBTransferOETF(vec4(applyFog(linear, distanceToCloud, d), 1.)).rgb;
+      color = sRGBTransferOETF(vec4(linear, 1.)).rgb;
     }
     gl_FragColor = vec4(color, .5 + level / 80.);
   }
@@ -114,6 +112,8 @@ export const volumeFragment = `
 
 // Clip only the submerged part of a disk, leaving its exposed limb visible.
 export const horizonFragment = `
+  ${fogShader}
+  ${cloudFogShader}
   uniform sampler2D sea;
   uniform vec2 screen;
   uniform float earth, gap;
@@ -122,8 +122,10 @@ export const horizonFragment = `
     float dip = -normalize(ray).y - sqrt(2. * gap / earth);
     float width = max(fwidth(dip), .00001);
     if (dip < -width) discard;
-    vec3 color = texture2D(sea, gl_FragCoord.xy / screen).rgb;
-    gl_FragColor = sRGBTransferEOTF(vec4(color, smoothstep(-width, width, dip)));
+    vec4 cloud = texture2D(sea, gl_FragCoord.xy / screen);
+    gl_FragColor = sRGBTransferEOTF(vec4(cloud.rgb, smoothstep(-width, width, dip)));
+    if (fogDensity > 0.) gl_FragColor.rgb = foggedCloud(cloud, normalize(ray), gap, earth);
     #include <colorspace_fragment>
+    if (overcast > 0.) gl_FragColor.rgb += displayDither(gl_FragCoord.xy);
   }
 `;

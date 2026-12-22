@@ -1,4 +1,4 @@
-export const weatherNames = { clear: '晴', fog: '霧' };
+export const weatherNames = { clear: '晴', fog: '霧', rain: '雨' };
 
 export function createWeatherMenu(initial, select) {
   const container = document.querySelector('.weather');
