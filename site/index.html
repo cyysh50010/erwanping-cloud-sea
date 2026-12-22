@@ -10,6 +10,21 @@
 </head>
 <body>
   <canvas aria-label="二萬平觀景台。拖曳環視山景，滾動滑鼠滾輪或雙指捏合調整視野角。"></canvas>
+  <div class="weather" hidden>
+    <button id="weather" aria-haspopup="menu" aria-expanded="false" aria-controls="weather-menu">
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <g class="clear-icon"><circle cx="12" cy="12" r="4"/>
+          <path d="M12 2v3m0 14v3M2 12h3m14 0h3M5 5l2 2m10 10 2 2M5 19l2-2M17 7l2-2"/></g>
+        <path class="fog-icon" d="M3 10h18M6 14h12M3 18h14M8 6h12"/>
+      </svg>
+      <span>晴</span>
+      <svg viewBox="0 0 14 14" aria-hidden="true"><path d="m3 9 4-4 4 4"/></svg>
+    </button>
+    <div id="weather-menu" role="menu" aria-label="天氣" hidden>
+      <button role="menuitemradio" data-weather="clear" tabindex="-1">晴</button>
+      <button role="menuitemradio" data-weather="fog" tabindex="-1">霧</button>
+    </div>
+  </div>
   <section class="timeline" aria-label="臺灣時間" hidden>
     <div class="time-header">
       <button id="prev-day" aria-label="前一天" title="前一天">

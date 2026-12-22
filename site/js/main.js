@@ -12,7 +12,10 @@ import { solarObserver, nightObserver } from './ephemeris.js';
 import { createSun } from './sky.js';
 import { createNight } from './night.js';
 import { createClouds } from './clouds.js';
-import { cloudOptions, createCloudClock } from './cloud-model.js';
+import { cloudOptions, createCloudClock, fixedCloudTime } from './cloud-model.js';
+import { createWeather, initialWeather } from './weather.js';
+import { updateWeather } from './weather-colors.js';
+import { createWeatherMenu } from './weather-ui.js';
 
 async function load(path) {
   const response = await fetch(new URL(path, import.meta.url));
@@ -50,7 +53,13 @@ async function start() {
   const debugEnabled = params.get('debug') === '1';
   const drawClouds = clouds.enabled || debugEnabled
     ? createClouds(scene, terrain, eye, clouds, quality.clouds) : null;
-  const cloudClock = createCloudClock();
+  const cloudClock = createCloudClock(fixedCloudTime(params));
+  const initial = initialWeather(params.get('weather'));
+  const weather = createWeather(initial);
+  createWeatherMenu(initial, name => {
+    weather.select(name, performance.now(), clouds.top);
+    invalidate();
+  });
   const credit = document.querySelector('.galaxy-credit');
   const { showGalaxy, galaxyStrength } = sun.sky.material.uniforms;
   const clock = createClock(params.get('t'));
@@ -67,7 +76,7 @@ async function start() {
     invalidate();
   });
   const debug = debugEnabled
-    ? createDebug(view, eye, field, invalidate, quality, clock, showGalaxy, clouds) : null;
+    ? createDebug(view, eye, field, invalidate, quality, clock, showGalaxy, clouds, params.get('panel') === '0') : null;
   let sunPosition, nightPosition, lastSecond, lastState;
   let firstFrame = true;
   let pending = false;
@@ -102,17 +111,23 @@ async function start() {
     }
     const d = direction(view.bearing, view.pitch);
     camera.lookAt(eye.x + d.x, eye.y + d.y, eye.z + d.z);
-    const hideCredit = !showGalaxy.value || galaxyStrength.value <= 0;
+    // Weather advances on every rendered frame, independent of the ephemeris cache.
+    const realTime = performance.now();
+    const air = weather.read(realTime, clouds.top);
+    updateWeather(terrain.material.uniforms, air, sunPosition, nightPosition.moon);
+    const obscured = air.overcast === 1;
+    sun.mesh.material.visible = night.disk.material.visible = night.points.material.visible = !obscured;
+    const hideCredit = obscured || !showGalaxy.value || galaxyStrength.value <= 0;
     if (credit.hidden !== hideCredit) credit.hidden = hideCredit;
-    const motion = cloudClock(performance.now(), clock.state);
-    if (drawClouds) drawClouds(renderer, camera, motion, sunPosition, nightPosition.moon);
+    const motion = cloudClock(realTime, clock.state);
+    if (drawClouds) drawClouds(renderer, camera, motion, sunPosition, nightPosition.moon, air.top);
     renderer.render(scene, camera);
     if (firstFrame) {
       firstFrame = false;
       requestAnimationFrame(() => revealScene(metadata));
     }
-    if (debug) debug(now, sunPosition, nightPosition, motion);
-    if (debug || gliding || clock.state === '縮時' || (drawClouds && clouds.enabled)) {
+    if (debug) debug(now, sunPosition, nightPosition, motion, air);
+    if (debug || gliding || clock.state === '縮時' || air.progress < 1 || (drawClouds && clouds.enabled)) {
       pending = true;
       requestAnimationFrame(draw);
     }

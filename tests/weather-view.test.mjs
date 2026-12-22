@@ -1,0 +1,45 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import * as THREE from '../site/vendor/three/three.module.js';
+import { createTerrain } from '../site/js/terrain.js';
+import { createSun } from '../site/js/sky.js';
+import { createClouds } from '../site/js/clouds.js';
+import { cloudMotion } from '../site/js/cloud-model.js';
+import { createWeather } from '../site/js/weather.js';
+import { updateWeather } from '../site/js/weather-colors.js';
+
+for (const method of ['體積雲', '單層雲面']) {
+  test(method + ' follows the same weather as the sky and terrain with a fixed sun', () => {
+    const terrain = createTerrain({ meta: { radius: 40 }, height: () => 1850 }, [{ radius: 40, step: 40 }]);
+    const ground = terrain.material.uniforms;
+    const sky = createSun(terrain).sky.material.uniforms;
+    const eye = { y: 1996.35 }, options = { top: 1800, enabled: true };
+    const draw = createClouds(new THREE.Scene(), terrain, eye, options, method);
+    const sun = { altitude: 43, azimuth: 180 }, moon = { altitude: -10, fraction: 0 };
+    let sea;
+    const renderer = {
+      getDrawingBufferSize(out) { return out.set(900, 600); },
+      setRenderTarget() {},
+      render(pass) { sea = pass.children[0].material.uniforms; },
+    };
+    const weather = createWeather('clear');
+    weather.select('fog', 0, options.top);
+    let previous = 0;
+    for (let frame = 1; frame <= 600; ++frame) {
+      const air = weather.read(frame * 1000 / 60, options.top);
+      updateWeather(ground, air, sun, moon);
+      draw(renderer, null, cloudMotion(10), sun, moon, air.top);
+      for (const key of ['overcast', 'fogDensity', 'fogColor', 'overhead', 'grain']) {
+        assert.ok(sky[key] === ground[key] && sea[key] === ground[key], key);
+      }
+      assert.ok(sea.overcast.value > previous);
+      previous = sea.overcast.value;
+      assert.equal(ground.cloudTop.value, air.top);
+      assert.equal(sea.gap.value, eye.y - air.top);
+    }
+    assert.equal(previous, 1);
+    assert.equal(ground.fogDensity.value, .01304);
+    assert.equal(options.top, 1800);
+    assert.equal(ground.cloudTop.value, 1920);
+  });
+}

@@ -47,7 +47,7 @@ export function starOpacity(mag, altitude, wash, planet = false) {
 
 // A single point cloud for the catalogue and five planets. Only update the
 // buffers on a change of simulated time, never on a camera-only movement.
-function pointCloud(capacity, scale) {
+function pointCloud(capacity, scale, overcast) {
   const geometry = new THREE.BufferGeometry();
   const position = new THREE.BufferAttribute(new Float32Array(capacity * 3), 3);
   const appearance = new THREE.BufferAttribute(new Float32Array(capacity * 3), 3);
@@ -55,7 +55,7 @@ function pointCloud(capacity, scale) {
   geometry.setAttribute('appearance', appearance);
   const points = new THREE.Points(geometry, new THREE.ShaderMaterial({
     transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
-    uniforms: { scale: { value: scale } },
+    uniforms: { scale: { value: scale }, overcast },
     vertexShader: `
       attribute vec3 appearance;
       uniform float scale;
@@ -75,6 +75,7 @@ function pointCloud(capacity, scale) {
       }
     `,
     fragmentShader: `
+      uniform float overcast;
       varying vec3 tint;
       varying float strength, diameter;
       void main() {
@@ -82,7 +83,7 @@ function pointCloud(capacity, scale) {
         float core = max(.70, diameter * .112);
         float light = exp(-pow(max(0., r - .38) / core, 2.));
         light += .16 * exp(-16. * r * r / (diameter * diameter));
-        gl_FragColor = vec4(tint * strength * light, 1.);
+        gl_FragColor = vec4(tint * strength * light, 1. - overcast);
       }
     `,
   }));
@@ -95,7 +96,7 @@ function lunarDisk(terrain, texture) {
   const material = new THREE.ShaderMaterial({
     transparent: true, depthWrite: false,
     uniforms: {
-      sunDirection, moonDirection, surface: { value: texture },
+      sunDirection, moonDirection, surface: { value: texture }, overcast: terrain.material.uniforms.overcast,
       fraction: { value: 0 }, north: { value: new THREE.Vector3() },
     },
     vertexShader,
@@ -103,7 +104,7 @@ function lunarDisk(terrain, texture) {
       varying vec3 ray;
       uniform sampler2D surface;
       uniform vec3 sunDirection, moonDirection, north;
-      uniform float fraction;
+      uniform float fraction, overcast;
       void main() {
         vec3 delta = (normalize(ray) - moonDirection) / sin(radians(.26));
         float r = length(delta);
@@ -127,7 +128,7 @@ function lunarDisk(terrain, texture) {
         float halo = fraction * (.32 * exp(-1.4 * r) + .1 * exp(-.3 * r))
                      * (1. - smoothstep(9., 13., r));
         float opacity = mix(halo, mix(.012, 1., lit), disk) * (1. - .52 * day);
-        gl_FragColor = vec4(mix(vec3(.73, .82, 1.), face * lit, disk), opacity);
+        gl_FragColor = vec4(mix(vec3(.73, .82, 1.), face * lit, disk), opacity * (1. - overcast));
       }
     `,
   });
@@ -140,7 +141,7 @@ function lunarDisk(terrain, texture) {
 export function createNight(terrain, sky, bytes, galaxy, moonMap, quality) {
   const stars = readStars(bytes, quality.starLimit);
   const named = Object.entries(targets).map(([name, hip]) => [name, stars.find(s => s.hip === hip)]);
-  const { points, position, appearance } = pointCloud(stars.length + 5, quality.scale);
+  const { points, position, appearance } = pointCloud(stars.length + 5, quality.scale, sky.material.uniforms.overcast);
   const disk = lunarDisk(terrain, moonMap);
   const moonUniforms = disk.material.uniforms;
   const { moonDirection, moonlight } = terrain.material.uniforms;

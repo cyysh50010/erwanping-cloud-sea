@@ -1,7 +1,10 @@
+import { fogShader } from './weather-colors.js';
+
 // The volume buffer stores display RGB and the effective cloud height in alpha.
 // No terrain or sky colors enter this buffer, so bilinear upsampling cannot
 // smear mountain silhouettes. The full-size terrain shader resolves contact.
 export const volumeFragment = `
+  ${fogShader}
   precision highp sampler3D;
   uniform sampler3D lattice;
   uniform vec2 drift;
@@ -38,6 +41,10 @@ export const volumeFragment = `
     float wide = facing * facing * facing;
     vec3 rim = mix(horizon, sunHorizon, wide);
     if (k < sqrt(2. * gap / earth)) {
+      if (overcast > 0.) {
+        vec3 linear = mix(sRGBTransferEOTF(vec4(rim, 1.)).rgb, fogColor, overcast);
+        rim = sRGBTransferOETF(vec4(applyFog(linear, sqrt(2. * gap * earth), d), 1.)).rgb;
+      }
       gl_FragColor = vec4(rim, .5);
       return;
     }
@@ -91,6 +98,16 @@ export const volumeFragment = `
     haze = mix(haze, rim, smoothstep(6000., 23000., mean));
     color = mix(color, haze, 1. - exp(-mean * .000076));
     color = mix(color, rim, smoothstep(18000., 41000., mean));
+    if (overcast > 0.) {
+      // The sky palette and sea buffer are display RGB. Keep height in alpha
+      // and use the slant distance to the effective surface, not the ground behind it.
+      vec3 linear = sRGBTransferEOTF(vec4(color, 1.)).rgb;
+      vec3 diffuse = fogColor * (.80 + level * .006);
+      linear = mix(linear, diffuse, overcast);
+      float drop = gap - level;
+      float distanceToCloud = 2. * drop / (k + sqrt(max(0., k*k - 2.*drop/earth)));
+      color = sRGBTransferOETF(vec4(applyFog(linear, distanceToCloud, d), 1.)).rgb;
+    }
     gl_FragColor = vec4(color, .5 + level / 80.);
   }
 `;
