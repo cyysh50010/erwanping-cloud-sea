@@ -1,5 +1,6 @@
 import * as THREE from '../vendor/three/three.module.js';
 import { earthRadius } from './config.js';
+import { fogShader, cloudFogShader, weatherUniforms } from './weather-colors.js';
 
 export const layers = [
   { radius: 4000, step: 40 },
@@ -104,6 +105,7 @@ function grainTexture() {
 function groundMaterial(radius) {
   return new THREE.ShaderMaterial({
     uniforms: {
+      ...weatherUniforms(),
       radius: { value: radius }, grain: { value: grainTexture() },
       useClouds: { value: false }, earth: { value: earthRadius }, cloudTop: { value: 0 },
       screen: { value: new THREE.Vector2() }, sea: { value: null },
@@ -126,7 +128,9 @@ function groundMaterial(radius) {
       }
     `,
     fragmentShader: `
-      uniform sampler2D grain;
+      ${fogShader}
+      ${cloudFogShader}
+      uniform float earth, brightness;
       uniform bool useClouds;
       uniform float cloudTop;
       uniform sampler2D sea;
@@ -155,21 +159,33 @@ function groundMaterial(radius) {
         float light = sunlight * max(0., dot(up, sunDirection));
         vec3 tint = ambient + light * direct;
         tint += vec3(0.42, 0.63, 1.0) * moonlight * max(0., dot(up, moonDirection));
+        if (overcast > 0.) tint = ambient * brightness + (tint - ambient) * (1. - overcast);
         vec3 ground = base * tint * (0.43 + 1.14 * mottling + 0.35 * detail);
         float distanceKm = length(p.xz) * 0.001;
         float transmission = exp(-0.125 * distanceKm);
         vec3 haze = mix(airNear, airFar, smoothstep(0.0, 19.0, distanceKm));
         vec3 air = sRGBTransferEOTF(vec4(haze, 1.)).rgb;
         gl_FragColor = vec4(mix(air, ground, transmission), 1.);
+        vec3 ray;
+        if (fogDensity > 0.) {
+          vec3 projected = p;
+          if (useClouds) projected.y -= dot(p.xz, p.xz) / (2. * earth);
+          vec3 delta = projected - cameraPosition;
+          ray = normalize(delta);
+          gl_FragColor.rgb = applyFog(gl_FragColor.rgb, length(delta), ray);
+        }
         if (useClouds && p.y < cloudTop + 40.) {
           // At the actual terrain fragment, p.y is still geodetic height.
           // Compare the integrated front of the cloud to this full-res depth.
           vec4 cloud = texture2D(sea, gl_FragCoord.xy / screen);
           float delta = cloudTop + 80. * (cloud.a - .5) - p.y;
           float cover = smoothstep(-5., 14., delta);
-          gl_FragColor.rgb = mix(gl_FragColor.rgb, sRGBTransferEOTF(cloud).rgb, cover);
+          vec3 seaColor = fogDensity > 0. ? foggedCloud(cloud, ray, cameraPosition.y - cloudTop, earth)
+                                        : sRGBTransferEOTF(cloud).rgb;
+          gl_FragColor.rgb = mix(gl_FragColor.rgb, seaColor, cover);
         }
         #include <colorspace_fragment>
+        if (overcast > 0.) gl_FragColor.rgb += displayDither(gl_FragCoord.xy);
       }
     `,
   });

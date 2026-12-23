@@ -12,7 +12,13 @@ import { solarObserver, nightObserver } from './ephemeris.js';
 import { createSun } from './sky.js';
 import { createNight } from './night.js';
 import { createClouds } from './clouds.js';
-import { cloudOptions, createCloudClock } from './cloud-model.js';
+import { cloudOptions, createCloudClock, fixedCloudTime } from './cloud-model.js';
+import { createWeather, initialWeather } from './weather.js';
+import { updateWeather } from './weather-colors.js';
+import { createWeatherMenu } from './weather-ui.js';
+import { createRain } from './rain.js';
+import { createSound } from './sound.js';
+import { createStorm, flashLevel } from './lightning.js';
 
 async function load(path) {
   const response = await fetch(new URL(path, import.meta.url));
@@ -50,7 +56,24 @@ async function start() {
   const debugEnabled = params.get('debug') === '1';
   const drawClouds = clouds.enabled || debugEnabled
     ? createClouds(scene, terrain, eye, clouds, quality.clouds) : null;
-  const cloudClock = createCloudClock();
+  const cloudClock = createCloudClock(fixedCloudTime(params));
+  const initial = initialWeather(params.get('weather'));
+  const weather = createWeather(initial);
+  const rain = createRain(quality.scale, params);
+  rain.mesh.material.uniforms.fogColor = terrain.material.uniforms.fogColor;
+  scene.add(rain.mesh);
+  const flashEnabled = createWeatherMenu(initial, name => {
+    const now = performance.now();
+    const air = weather.read(now, clouds.top);
+    if (air.name !== name) sound.capture(air);
+    if (storm && name !== 'storm') {
+      storm.clear();
+      storm = null;
+      sound.stopThunder();
+    }
+    weather.select(name, now, clouds.top);
+    invalidate();
+  }, invalidate);
   const credit = document.querySelector('.galaxy-credit');
   const { showGalaxy, galaxyStrength } = sun.sky.material.uniforms;
   const clock = createClock(params.get('t'));
@@ -67,7 +90,47 @@ async function start() {
     invalidate();
   });
   const debug = debugEnabled
-    ? createDebug(view, eye, field, invalidate, quality, clock, showGalaxy, clouds) : null;
+    ? createDebug(view, eye, field, invalidate, quality, clock, showGalaxy, clouds, params.get('panel') === '0') : null;
+  const sound = createSound(debugEnabled);
+  const hold = debugEnabled && params.get('flash') === 'hold';
+  const automatic = !hold && !(debugEnabled && params.get('autoflash') === '0');
+  const opening = direction(view.bearing);
+  const flash = terrain.material.uniforms.flash.value;
+  let storm, played;
+  function playThunder(event, start) {
+    const clip = sound.thunder(event);
+    if (clip) played = { id: event.id, start, clip };
+  }
+  if (debug) document.querySelector('#strike').addEventListener('click', () => {
+    if (!hold) storm?.manual(performance.now());
+    invalidate();
+  });
+  function visibility(hidden) {
+    if (!storm) return;
+    if (hidden) storm.pause(performance.now());
+    else storm.resume(performance.now());
+  }
+  document.addEventListener('visibilitychange', () => visibility(document.hidden));
+  window.addEventListener('pagehide', () => visibility(true));
+  window.addEventListener('pageshow', () => visibility(document.hidden));
+  function updateStorm(now, air) {
+    flash[2] = 0;
+    if (!air.thunder) return;
+    if (!storm) {
+      played = null;
+      storm = createStorm(crypto.getRandomValues(new Uint32Array(1))[0], automatic, playThunder);
+      if (document.hidden) storm.pause(now);
+    }
+    storm.advance(now);
+    if (!flashEnabled()) return;
+    const level = hold ? 1 : flashLevel(storm.last, storm.seconds);
+    if (level > 0) {
+      const axis = hold ? opening : direction(storm.last.bearing);
+      flash[0] = axis.x;
+      flash[1] = axis.z;
+      flash[2] = level;
+    }
+  }
   let sunPosition, nightPosition, lastSecond, lastState;
   let firstFrame = true;
   let pending = false;
@@ -102,17 +165,30 @@ async function start() {
     }
     const d = direction(view.bearing, view.pitch);
     camera.lookAt(eye.x + d.x, eye.y + d.y, eye.z + d.z);
-    const hideCredit = !showGalaxy.value || galaxyStrength.value <= 0;
+    // Weather advances on every rendered frame, independent of the ephemeris cache.
+    const realTime = performance.now();
+    const air = weather.read(realTime, clouds.top);
+    sound.update(sunPosition.altitude, air);
+    updateStorm(realTime, air);
+    updateWeather(terrain.material.uniforms, air, sunPosition, nightPosition.moon);
+    const obscured = air.overcast === 1;
+    sun.mesh.material.visible = night.disk.material.visible = night.points.material.visible = !obscured;
+    const hideCredit = obscured || !showGalaxy.value || galaxyStrength.value <= 0;
     if (credit.hidden !== hideCredit) credit.hidden = hideCredit;
-    const motion = cloudClock(performance.now(), clock.state);
-    if (drawClouds) drawClouds(renderer, camera, motion, sunPosition, nightPosition.moon);
+    const motion = cloudClock(realTime, clock.state);
+    const drops = rain.update(realTime, air.rain);
+    if (drawClouds) drawClouds(renderer, camera, motion, sunPosition, nightPosition.moon, air.top);
     renderer.render(scene, camera);
     if (firstFrame) {
       firstFrame = false;
       requestAnimationFrame(() => revealScene(metadata));
     }
-    if (debug) debug(now, sunPosition, nightPosition, motion);
-    if (debug || gliding || clock.state === '縮時' || (drawClouds && clouds.enabled)) {
+    if (debug) debug(now, sunPosition, nightPosition, motion, air, drops, storm, flashEnabled(), played, hold);
+    // With both clocks frozen, keep the exact presented frame until an input
+    // invalidates it. Camera inertia and real-time weather still animate.
+    const running = motion.rate !== 0 || clock.state !== '停住';
+    if (gliding || clock.state === '縮時' || air.progress < 1 || drops > 0 || air.thunder ||
+        (running && (debug || clouds.enabled))) {
       pending = true;
       requestAnimationFrame(draw);
     }
@@ -121,6 +197,7 @@ async function start() {
     const width = canvas.clientWidth, height = canvas.clientHeight;
     if (!width || !height) return;
     renderer.setSize(width, height, false);
+    rain.mesh.material.uniforms.viewport.value.set(width, height);
     camera.aspect = width / height;
     camera.updateProjectionMatrix();
     invalidate();

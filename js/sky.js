@@ -1,6 +1,7 @@
 import * as THREE from '../vendor/three/three.module.js';
 import { direction } from './controls.js';
 import { skySettings } from './sky-colors.js';
+import { fogShader } from './weather-colors.js';
 
 export const solarDiameter = 0.53;
 
@@ -19,6 +20,9 @@ export function createSun(terrain) {
   const { sunDirection } = ground;
   const geometry = new THREE.PlaneGeometry(2, 2);
   const colors = {
+    flash: ground.flash,
+    overcast: ground.overcast, fogColor: ground.fogColor, overhead: ground.overhead,
+    fogDensity: ground.fogDensity, grain: ground.grain,
     sunDirection, glow: { value: 0 },
     band: { value: null }, galaxyStrength: { value: 0 }, showGalaxy: { value: true },
     toGalactic: { value: new THREE.Matrix3() },
@@ -33,6 +37,7 @@ export function createSun(terrain) {
     fragmentShader: `
       uniform vec3 zenith, upper, horizon, sunUpper, sunHorizon, sunDirection;
       uniform float glow;
+      ${fogShader}
       uniform sampler2D band;
       uniform mat3 toGalactic;
       uniform float galaxyStrength;
@@ -49,7 +54,7 @@ export function createSun(terrain) {
         color = mix(color, rim, exp(-7.5 * h));
         float glare = glow * exp(-7.0 * length(d - sunDirection));
         color = mix(color, vec3(1., 0.96, 0.84), glare);
-        if (showGalaxy && galaxyStrength > 0. && d.y > -.035) {
+        if (overcast < 1. && showGalaxy && galaxyStrength > 0. && d.y > -.035) {
           vec3 g = toGalactic * d;
           vec2 uv = vec2(.5 - atan(g.y, g.x) / 6.283185,
                          .5 - asin(clamp(g.z, -1., 1.)) / 3.141593);
@@ -63,8 +68,16 @@ export function createSun(terrain) {
         }
         // Stable, sub-pixel intensity variation avoids bands in dark gradients.
         float noise = fract(52.982 * fract(dot(gl_FragCoord.xy, vec2(0.06711, 0.00584))));
-        gl_FragColor = sRGBTransferEOTF(vec4(color + (noise - 0.5) / 255., 1.));
+        if (overcast == 0.) color += (noise - 0.5) / 255.;
+        gl_FragColor = sRGBTransferEOTF(vec4(color, 1.));
+        if (overcast > 0.) {
+          // Along the horizon sky rays also travel through the valley fog.
+          float path = 20000. * (1. - smoothstep(0., .35, h));
+          float transmission = (1. - overcast) * exp(-fogDensity * path);
+          gl_FragColor.rgb = mix(fogLight(d), gl_FragColor.rgb, transmission);
+        }
         #include <colorspace_fragment>
+        if (overcast > 0.) gl_FragColor.rgb += displayDither(gl_FragCoord.xy);
       }
     `,
   }));
@@ -72,7 +85,7 @@ export function createSun(terrain) {
   sky.renderOrder = 1;
   const material = new THREE.ShaderMaterial({
     uniforms: {
-      sunDirection,
+      sunDirection, overcast: ground.overcast,
       // Chord length on the unit sphere, measured from the center to the limb.
       radius: { value: 2 * Math.sin(THREE.MathUtils.degToRad(solarDiameter) / 4) },
     },
@@ -82,6 +95,7 @@ export function createSun(terrain) {
     fragmentShader: `
       uniform vec3 sunDirection;
       uniform float radius;
+      uniform float overcast;
       varying vec3 ray;
       void main() {
         float r = length(normalize(ray) - sunDirection) / radius;
@@ -95,6 +109,7 @@ export function createSun(terrain) {
         float halo = 0.48 * exp(-0.52 * r) + 0.27 * exp(-0.12 * r);
         halo *= smoothstep(sin(radians(-2.)), 0., sunDirection.y);
         gl_FragColor = vec4(mix(glow, face, disk), mix(halo, 1., disk));
+        gl_FragColor.a *= 1. - overcast;
         #include <colorspace_fragment>
       }
     `,

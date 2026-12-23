@@ -25,6 +25,9 @@ export function createClouds(scene, terrain, eye, options, method) {
   const ground = terrain.material.uniforms;
   const uniforms = {
     sea: ground.sea, screen: ground.screen, earth: ground.earth,
+    flash: ground.flash,
+    overcast: ground.overcast, fogDensity: ground.fogDensity, fogColor: ground.fogColor,
+    overhead: ground.overhead, grain: ground.grain,
     lattice: { value: noise }, gap: { value: 0 },
     seconds: { value: 0 }, drift: { value: new THREE.Vector2() },
   };
@@ -40,7 +43,7 @@ export function createClouds(scene, terrain, eye, options, method) {
   scene.add(rim);
 
   let lastSun;
-  return (renderer, camera, motion, sun, moon) => {
+  return (renderer, camera, motion, sun, moon, top = options.top) => {
     rim.visible = ground.useClouds.value = options.enabled;
     if (!options.enabled) return;
     // Both ephemerides are refreshed together. Camera motion and cloud drift
@@ -55,10 +58,10 @@ export function createClouds(scene, terrain, eye, options, method) {
     }
     const size = renderer.getDrawingBufferSize(ground.screen.value);
     target.setSize(Math.ceil(size.x / 2), Math.ceil(size.y / 2));
-    uniforms.gap.value = eye.y - options.top;
+    uniforms.gap.value = eye.y - top;
     uniforms.seconds.value = motion.seconds;
     uniforms.drift.value.set(motion.x, motion.z);
-    ground.cloudTop.value = options.top;
+    ground.cloudTop.value = top;
     renderer.setRenderTarget(target);
     renderer.render(pass, camera);
     renderer.setRenderTarget(null);
