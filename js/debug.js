@@ -33,6 +33,11 @@ export function debugStartsOpen(width, touchPoints) {
   return width >= 900 && !touchPoints;
 }
 
+export function formatVisibility(density) {
+  const meters = 3.912 / density;
+  return meters >= 100000 ? '不限' : Math.round(meters).toLocaleString('en-US') + ' 公尺';
+}
+
 function cloudPanel(panel, options, field, eye, view, method, invalidate) {
   const section = document.createElement('section');
   section.className = 'cloud-info';
@@ -103,7 +108,7 @@ function cloudPanel(panel, options, field, eye, view, method, invalidate) {
   return (motion, air, count) => {
     const percent = Math.floor(air.progress * 100);
     const text = weatherNames[air.name] + ' ' + percent + '%';
-    const range = air.density ? Math.round(3.912 / air.density).toLocaleString('en-US') + ' 公尺' : '不限';
+    const range = formatVisibility(air.density);
     const heightText = Math.round(air.top).toLocaleString('en-US') + ' 公尺';
     if (status.textContent !== text) status.textContent = text;
     if (visibility.textContent !== range) visibility.textContent = range;
@@ -129,7 +134,7 @@ function cloudPanel(panel, options, field, eye, view, method, invalidate) {
   };
 }
 
-export function createDebug(view, eye, field, invalidate, quality, clock, showGalaxy, clouds, hidePanel) {
+export function createDebug(view, eye, field, invalidate, quality, clock, showGalaxy, clouds, hidePanel, limit) {
   const radius = field.meta.radius;
   const panel = document.createElement('details');
   panel.open = debugStartsOpen(window.innerWidth, navigator.maxTouchPoints);
@@ -182,6 +187,7 @@ export function createDebug(view, eye, field, invalidate, quality, clock, showGa
         <dt>相機海拔</dt><dd>${eye.y.toFixed(2)} m</dd>
         <dt>地形半徑</dt><dd>${radius / 1000} km</dd>
         <dt>近／中／遠</dt><dd>${quality.grid.map(layer => layer.step).join(' / ')} m</dd>
+        <dt>畫格上限</dt><dd id="frame-limit">${limit === Infinity ? '無' : limit}</dd>
         <dt>目前畫格</dt><dd><b id="fps">—</b> fps</dd>
         <dt>30 秒平均</dt><dd><b id="average">—</b> fps</dd>
       </dl>
