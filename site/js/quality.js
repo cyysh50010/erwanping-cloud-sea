@@ -16,18 +16,19 @@ export function selectQuality(override, width, touch) {
   return width < 900 || touch ? low : high;
 }
 
-// The short interval smooths pacing. The rolling window also enforces the
-// ceiling when requestAnimationFrame timestamps are rounded or uneven.
+export function frameLimit(params, quality) {
+  return params.get('debug') === '1' && params.get('cap') === '0' ? Infinity : quality.fps;
+}
+
 export function frameGate(limit) {
   if (limit === Infinity) return () => true;
-  const times = [];
+  const interval = 1000 / limit;
+  const tolerance = 4; // Allow for coarse timestamps and small refresh jitter, in ms.
+  let next = -Infinity;
   return now => {
-    if (times.length && now - times.at(-1) < 1000 / limit - 0.05) return false;
-    if (times.length === limit) {
-      if (now - times[0] < 1000) return false;
-      times.shift();
-    }
-    times.push(now);
+    if (now + tolerance < next) return false;
+    // Keep the original cadence. After a missed interval discard the backlog.
+    next = (now + tolerance >= next + interval ? now : next) + interval;
     return true;
   };
 }

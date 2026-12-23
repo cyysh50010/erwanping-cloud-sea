@@ -4,7 +4,7 @@ import { decodeTerrain, eyePosition } from './geo.js';
 import { createTerrain } from './terrain.js';
 import { View, attachControls, direction } from './controls.js';
 import { createDebug } from './debug.js';
-import { selectQuality, frameGate } from './quality.js';
+import { selectQuality, frameLimit, frameGate } from './quality.js';
 import { revealScene } from './ui.js';
 import { createClock } from './clock.js';
 import { createTimeline } from './timeline.js';
@@ -30,7 +30,8 @@ async function start() {
   const canvas = document.querySelector('canvas');
   const params = new URLSearchParams(location.search);
   const quality = selectQuality(params.get('quality'), window.innerWidth, navigator.maxTouchPoints > 0);
-  const canRender = frameGate(quality.fps);
+  const limit = frameLimit(params, quality);
+  const canRender = frameGate(limit);
   const loader = new THREE.TextureLoader();
   async function texture(name) {
     const map = await loader.loadAsync(new URL('../data/' + name, import.meta.url).href);
@@ -90,7 +91,8 @@ async function start() {
     invalidate();
   });
   const debug = debugEnabled
-    ? createDebug(view, eye, field, invalidate, quality, clock, showGalaxy, clouds, params.get('panel') === '0') : null;
+    ? createDebug(view, eye, field, invalidate, quality, clock, showGalaxy, clouds, params.get('panel') === '0', limit)
+    : null;
   const sound = createSound(debugEnabled);
   const hold = debugEnabled && params.get('flash') === 'hold';
   const automatic = !hold && !(debugEnabled && params.get('autoflash') === '0');

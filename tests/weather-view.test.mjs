@@ -5,8 +5,16 @@ import { createTerrain } from '../site/js/terrain.js';
 import { createSun } from '../site/js/sky.js';
 import { createClouds } from '../site/js/clouds.js';
 import { cloudMotion } from '../site/js/cloud-model.js';
+import { formatVisibility } from '../site/js/debug.js';
 import { createWeather } from '../site/js/weather.js';
 import { updateWeather } from '../site/js/weather-colors.js';
+
+test('visibility displays a finite distance only below 100,000 metres', () => {
+  for (const [density, value] of [
+    [0, '不限'], [.0000001, '不限'], [3.912 / 100000, '不限'],
+    [3.912 / 99999, '99,999 公尺'], [.01304, '300 公尺'],
+  ]) assert.equal(formatVisibility(density), value);
+});
 
 test('static weather dither is applied once to final display RGB, never to the height buffer', () => {
   const terrain = createTerrain({ meta: { radius: 40 }, height: () => 1850 }, [{ radius: 40, step: 40 }]);

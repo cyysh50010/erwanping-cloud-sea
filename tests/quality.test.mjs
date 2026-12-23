@@ -4,7 +4,7 @@ import { readFile } from 'node:fs/promises';
 import { decodeTerrain } from '../site/js/geo.js';
 import { createTerrain } from '../site/js/terrain.js';
 import { FrameRate } from '../site/js/debug.js';
-import { selectQuality, frameGate } from '../site/js/quality.js';
+import { selectQuality, frameLimit, frameGate } from '../site/js/quality.js';
 
 test('detect touch and width on load, including the exact 900px boundary', () => {
   assert.equal(selectQuality(null, 899, false).name, '省電畫質');
@@ -26,31 +26,83 @@ test('quality overrides affect resolution, frame cap and all three grid steps to
   assert.equal(high.fps, Infinity);
 });
 
-test('every rolling second has at most 30 rendered low-quality frames, even across stalls', () => {
-  for (const hz of [60, 90, 120, 144]) {
-    const permit = frameGate(30);
-    const drawn = [];
-    for (let i = 0; i < hz * 32; i++) {
-      const time = Math.round(i * 10000 / hz) / 10 + (i >= hz * 12 ? 600 : 0);
-      if (permit(time)) drawn.push(time);
+function gaussian() {
+  let seed = 20261223;
+  const uniform = () => (seed = seed * 16807 % 2147483647) / 2147483647;
+  return () => Math.sqrt(-2 * Math.log(uniform())) * Math.cos(2 * Math.PI * uniform());
+}
+
+const clocks = {
+  'floor 1ms': Math.floor,
+  'round 0.1ms': t => Math.round(t * 10) / 10,
+};
+
+for (const hz of [30, 60, 90, 120, 144]) {
+  for (const [clock, quantize] of Object.entries(clocks)) {
+    for (const jitter of [0, .2, 1]) {
+      for (const pause of [0, 600]) {
+        test(`30 fps at ${hz} Hz, ${clock}, jitter ${jitter}ms, pause ${pause}ms`, () => {
+          const permit = frameGate(30);
+          const noise = gaussian();
+          const drawn = [];
+          const meter = new FrameRate();
+          for (let i = 0; i < hz * 60; i++) {
+            const t = i * 1000 / hz + jitter * noise() + (i >= hz * 20 ? pause : 0);
+            const now = quantize(t);
+            if (!permit(now)) continue;
+            drawn.push(now);
+            meter.record(now);
+          }
+          const rate = pause
+            ? drawn.filter(t => t >= 20600 && t < 50600).length / 30
+            : drawn.length / 60;
+          assert.ok(rate >= 29.5 && rate <= 30.5, 'rendered fps: ' + rate);
+          for (let i = 32; i < drawn.length; i++) {
+            assert.ok(drawn[i] - drawn[i - 32] >= 1000, 'over 32 in a rolling second');
+          }
+          assert.ok(meter.average >= 29.5 && meter.average <= 30.5, 'panel: ' + meter.average);
+          assert.ok(meter.current <= 32);
+        });
+      }
     }
-    for (let i = 30; i < drawn.length; i++) assert.ok(drawn[i] - drawn[i - 30] >= 1000);
-    assert.ok(drawn.length > 32 * 25, 'unexpected stutter at ' + hz + ' Hz');
   }
-  const high = frameGate(Infinity);
-  assert.ok([0, 8, 16, 24].every(high));
+}
+
+test('a stall starts a fresh interval without a burst of catch-up frames', () => {
+  const permit = frameGate(30);
+  assert.deepEqual([0, 33, 645, 645, 653, 662, 678].filter(permit), [0, 33, 645, 678]);
+  assert.ok([0, 8, 16, 24].every(frameGate(Infinity)));
 });
 
-test('rounded browser timestamps do not count the first frame twice in the FPS panel', () => {
-  for (const offset of [0, 0.1, 143.7, 388.9]) {
+test('rounded timestamps exclude the initial frame from elapsed panel intervals', () => {
+  for (const offset of [0, .1, 143.7, 388.9]) {
     const meter = new FrameRate();
     const permit = frameGate(30);
+    const drawn = [];
     for (let i = 0; i < 300; i++) {
-      const now = Math.round((offset + i * 1000 / 60) * 10) / 10;
+      const now = clocks['round 0.1ms'](offset + i * 1000 / 60);
       if (!permit(now)) continue;
+      drawn.push(now);
       meter.record(now);
-      assert.ok(Number(meter.current.toFixed(1)) <= 30, 'current ' + meter.current);
-      assert.ok(Number(meter.average.toFixed(1)) <= 30, 'average ' + meter.average);
+      const elapsed = now - drawn[0];
+      if (elapsed) assert.equal(meter.average, (drawn.length - 1) * 1000 / elapsed);
+      if (elapsed >= 1000) assert.equal(meter.current, drawn.filter(t => now - t < 1000).length);
+    }
+    assert.ok(meter.average >= 29.5 && meter.average <= 30.5);
+  }
+});
+
+test('only debug=1 with an explicit cap=0 removes the low-quality limit', () => {
+  const low = selectQuality('low', 1920, false);
+  const high = selectQuality('high', 375, true);
+  for (const debug of [null, '0', '1']) {
+    for (const cap of [null, '0', '1', 'abc', '']) {
+      const params = new URLSearchParams();
+      if (debug !== null) params.set('debug', debug);
+      if (cap !== null) params.set('cap', cap);
+      assert.equal(frameLimit(params, low), debug === '1' && cap === '0' ? Infinity : 30);
+      assert.equal(frameLimit(params, high), Infinity);
+      assert.equal(low.fps, 30);
     }
   }
 });
