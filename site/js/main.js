@@ -1,6 +1,7 @@
 import * as THREE from '../vendor/three/three.module.js';
 import { viewpoint, verticalFov } from './config.js';
 import { decodeTerrain, eyePosition } from './geo.js';
+import { unpackTerrain } from './unpack-terrain.js';
 import { createTerrain } from './terrain.js';
 import { View, attachControls, direction } from './controls.js';
 import { createDebug } from './debug.js';
@@ -40,11 +41,11 @@ async function start() {
   }
   const [metadata, binary, stars, galaxy, moon] = await Promise.all([
     load('../data/terrain.json').then(r => r.json()),
-    load('../data/terrain.bin').then(r => r.arrayBuffer()),
+    load('../data/terrain-v2.bin').then(r => r.arrayBuffer()),
     load('../data/stars.bin').then(r => r.arrayBuffer()).then(b => new Uint8Array(b)),
     texture(quality.galaxy), texture('moon.jpg'),
   ]);
-  const field = decodeTerrain(metadata, new Uint8Array(binary));
+  const field = decodeTerrain(metadata, await unpackTerrain(metadata, binary));
   const renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true });
   renderer.setPixelRatio(quality.scale);
   const scene = new THREE.Scene();

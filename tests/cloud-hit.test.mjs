@@ -1,12 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import { decodeTerrain, eyePosition } from '../site/js/geo.js';
+import { field } from './terrain-fixture.mjs';
+import { eyePosition } from '../site/js/geo.js';
 import { viewpoint } from '../site/js/config.js';
 import { cloudHit } from '../site/js/cloud-hit.js';
 
-const data = name => readFileSync(new URL('../site/data/' + name, import.meta.url));
-const field = decodeTerrain(JSON.parse(data('terrain.json')), data('terrain.bin'));
 const eye = eyePosition(field, viewpoint);
 
 test('a near slope still wins when the mean cloud surface is less than 150 m away', () => {

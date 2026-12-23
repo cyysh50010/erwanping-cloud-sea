@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
+import { field, meta } from './terrain-fixture.mjs';
 import { viewpoint } from '../site/js/config.js';
-import { project, unproject, decodeTerrain, eyePosition } from '../site/js/geo.js';
+import { project, unproject, eyePosition } from '../site/js/geo.js';
 
 const origin = { lat: 23.50856, lon: 120.79072 };
 
@@ -24,10 +24,7 @@ test('projection round trip around the outer boundary and center', () => {
   }
 });
 
-test('read the actual height field at the configured viewpoint and fix eye height', async () => {
-  const meta = JSON.parse(await readFile(new URL('../site/data/terrain.json', import.meta.url)));
-  const bytes = await readFile(new URL('../site/data/terrain.bin', import.meta.url));
-  const field = decodeTerrain(meta, bytes);
+test('read the actual height field at the configured viewpoint and fix eye height', () => {
   const { x, z } = project(viewpoint, meta.center);
   const ground = field.height(x, z);
   assert.ok(ground >= 1980 && ground <= 2040, 'ground: ' + ground);

@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
+import { field, meta } from './terrain-fixture.mjs';
 import { Raycaster, Vector3 } from '../site/vendor/three/three.module.js';
 import { viewpoint } from '../site/js/config.js';
-import { decodeTerrain, eyePosition } from '../site/js/geo.js';
+import { eyePosition } from '../site/js/geo.js';
 import { createTerrain } from '../site/js/terrain.js';
 import { direction } from '../site/js/controls.js';
 import { parseTaipei } from '../site/js/clock.js';
@@ -74,9 +74,7 @@ test('upper-limb sunrise and sunset use the full Taiwan date, even after sunset'
   }
 });
 
-test('terrain hides the winter morning disk but leaves both evening disks visible', async () => {
-  const meta = JSON.parse(await readFile(new URL('../site/data/terrain.json', import.meta.url)));
-  const field = decodeTerrain(meta, await readFile(new URL('../site/data/terrain.bin', import.meta.url)));
+test('terrain hides the winter morning disk but leaves both evening disks visible', () => {
   const eye = eyePosition(field, viewpoint);
   const sunAt = solarObserver(eye.y);
   const terrain = createTerrain(field);

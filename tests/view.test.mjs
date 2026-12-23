@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
+import { field } from './terrain-fixture.mjs';
 import { Raycaster, Vector3, REVISION } from '../site/vendor/three/three.module.js';
 import { initialBearing, verticalFov, viewpoint } from '../site/js/config.js';
-import { decodeTerrain, eyePosition } from '../site/js/geo.js';
+import { eyePosition } from '../site/js/geo.js';
 import { createTerrain } from '../site/js/terrain.js';
 import { direction, dragBearing } from '../site/js/controls.js';
 
@@ -32,10 +32,7 @@ test('continuous movement across north in both directions for multiple turns', (
   assert.equal(bearing, 359);
 });
 
-test('rendered terrain meets the eye point, has an open west and a nearby eastern slope', async () => {
-  const meta = JSON.parse(await readFile(new URL('../site/data/terrain.json', import.meta.url)));
-  const bytes = await readFile(new URL('../site/data/terrain.bin', import.meta.url));
-  const field = decodeTerrain(meta, bytes);
+test('rendered terrain meets the eye point, has an open west and a nearby eastern slope', () => {
   const terrain = createTerrain(field);
   const eye = eyePosition(field, viewpoint);
   const from = new Vector3(eye.x, eye.y, eye.z);

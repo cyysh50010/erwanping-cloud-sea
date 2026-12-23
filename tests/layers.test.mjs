@@ -1,15 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
+import { field, meta } from './terrain-fixture.mjs';
 import { Raycaster, Vector3 } from '../site/vendor/three/three.module.js';
 import { viewpoint } from '../site/js/config.js';
 import { direction } from '../site/js/controls.js';
-import { decodeTerrain, eyePosition } from '../site/js/geo.js';
+import { eyePosition } from '../site/js/geo.js';
 import { createTerrain, layers } from '../site/js/terrain.js';
 
-const meta = JSON.parse(await readFile(new URL('../site/data/terrain.json', import.meta.url)));
-const data = await readFile(new URL('../site/data/terrain.bin', import.meta.url));
-const field = decodeTerrain(meta, data);
 const terrain = createTerrain(field);
 
 test('the three terrain grids meet exactly with no internal boundaries or inverted faces', () => {

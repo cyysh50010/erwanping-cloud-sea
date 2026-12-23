@@ -4,6 +4,7 @@ import { join, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { viewpoint } from '../site/js/config.js';
 import { bilinear, unproject } from '../site/js/geo.js';
+import { packTerrain } from './pack-terrain.mjs';
 import { sourcePixel, terrarium } from './terrarium.mjs';
 
 const folder = realpathSync(process.argv[2]);
@@ -51,12 +52,13 @@ for (let row = 0; row < size; row++) {
 const meta = {
   center: viewpoint, radius, size, spacing, unit, min, max,
   projection: 'Azimuthal equidistant, R=6371008.8 m, +X east, +Z south',
-  format: 'int16 LE, row-major NW to SE, multiply by unit for meters',
+  format: 'gzip, ZigZag of signed 16-bit delta (value - left - above + upper left, missing neighbors zero), low then high byte planes; restored int16 LE, row-major NW to SE, multiply by unit for meters',
   source: 'Mapzen Terrain Tiles, AWS elevation-tiles-prod, Terrarium z12',
   attribution: 'SRTM and GMTED2010 terrain data courtesy of the U.S. Geological Survey.',
 };
 const ground = pixels.readInt16LE((mid * size + mid) * 2) * unit;
 if (ground < 1980 || ground > 2040) throw new Error('Check center elevation: ' + ground);
-writeFileSync(join(folder, 'terrain.bin'), pixels);
+const packed = packTerrain(meta, pixels);
+writeFileSync(join(folder, 'terrain-v2.bin'), packed);
 writeFileSync(join(folder, 'terrain.json'), JSON.stringify(meta, null, 2) + '\n');
-console.log({ tiles: tiles.size, size, min, max, ground, bytes: pixels.length });
+console.log({ tiles: tiles.size, size, min, max, ground, bytes: packed.length });

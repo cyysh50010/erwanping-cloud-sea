@@ -1,7 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
-import { decodeTerrain } from '../site/js/geo.js';
+import { field } from './terrain-fixture.mjs';
 import { createTerrain } from '../site/js/terrain.js';
 import { FrameRate } from '../site/js/debug.js';
 import { selectQuality, frameLimit, frameGate } from '../site/js/quality.js';
@@ -107,10 +106,7 @@ test('only debug=1 with an explicit cap=0 removes the low-quality limit', () => 
   }
 });
 
-test('low quality draws the coarser mesh without cracks and clips at 20 km', async () => {
-  const meta = JSON.parse(await readFile(new URL('../site/data/terrain.json', import.meta.url)));
-  const data = await readFile(new URL('../site/data/terrain.bin', import.meta.url));
-  const field = decodeTerrain(meta, data);
+test('low quality draws the coarser mesh without cracks and clips at 20 km', () => {
   const low = selectQuality('low', 1200, false);
   const { geometry, material } = createTerrain(field, low.grid);
   assert.equal(material.uniforms.radius.value, 20000);

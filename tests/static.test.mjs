@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile, readdir, stat } from 'node:fs/promises';
+import { execFileSync } from 'node:child_process';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -29,17 +30,44 @@ test('the Milky Way credit is a separate link outside the source dialog', async 
   assert.match(credit[0], /hidden/);
 });
 
-test('the entire static folder fits the budget, with no absolute runtime resource paths', async () => {
-  let total = 0;
+test('all static files are nonempty, with no absolute runtime resource paths', async () => {
   for (const name of await readdir(root, { recursive: true })) {
     const path = join(root, name);
     const file = await stat(path);
     if (!file.isFile()) continue;
     assert.ok(file.size > 0, name);
-    total += file.size;
     if (name.startsWith('vendor') || !/\.(html|js|css)$/.test(name)) continue;
     const source = await readFile(path, 'utf8');
     assert.doesNotMatch(source, /(?:src=|href=|from |fetch\(|new URL\(|url\()["']?(?:https?:|\/)/i);
   }
-  assert.ok(total <= 15000000, String(total));
+});
+
+// Git blob lengths are independent of the checkout's CRLF settings.
+test('the site and each asset category fit their byte budgets', t => {
+  const limits = {
+    site: 9600000, terrain: 1650000, three: 2140000, audio: 3550000,
+    images: 1720000, astronomy: 340000, other: 140000,
+  };
+  function category(path) {
+    if (['data/terrain-v2.bin', 'data/terrain.json'].includes(path)) return 'terrain';
+    if (path.startsWith('vendor/three/')) return 'three';
+    if (path.startsWith('audio/')) return 'audio';
+    if (['data/milky-way.jpg', 'data/milky-way-low.jpg', 'data/moon.jpg'].includes(path)) return 'images';
+    if (path === 'data/stars.bin' || path.startsWith('vendor/astronomy-engine/')) return 'astronomy';
+    return 'other';
+  }
+  const totals = Object.fromEntries(Object.keys(limits).map(key => [key, 0]));
+  // Before committing, the same test can inspect the tree from git write-tree.
+  const tree = process.env.SITE_TEST_TREE || 'HEAD';
+  const files = execFileSync('git', ['ls-tree', '-rlz', tree, '--', 'site/'],
+    { cwd: new URL('../', import.meta.url), encoding: 'utf8' });
+  for (const line of files.split('\0').filter(Boolean)) {
+    const [, bytes, path] = line.match(/^\d+ blob \w+ +(\d+)\tsite\/(.+)$/s);
+    totals.site += Number(bytes);
+    totals[category(path)] += Number(bytes);
+  }
+  t.diagnostic(JSON.stringify(totals));
+  for (const [key, limit] of Object.entries(limits)) {
+    assert.ok(totals[key] > 0 && totals[key] <= limit, key + ': ' + totals[key] + ' / ' + limit);
+  }
 });
