@@ -1,9 +1,12 @@
 import { layers, crossfade, loopChannel, limitCurve, mixWeather, soundLevels } from './sound-model.js';
 
-async function loadLoop(ctx, name) {
+const thunderFiles = ['thunder1', 'thunder2', 'thunder3'];
+
+async function loadClip(ctx, name) {
   const response = await fetch(new URL('../audio/' + name + '.m4a', import.meta.url));
   if (!response.ok) throw new Error(name + ' HTTP ' + response.status);
   const raw = await ctx.decodeAudioData(await response.arrayBuffer());
+  if (thunderFiles.includes(name)) return raw;
   const overlap = Math.round(crossfade * raw.sampleRate);
   const loop = ctx.createBuffer(raw.numberOfChannels, raw.length - overlap, raw.sampleRate);
   for (let i = 0; i < raw.numberOfChannels; i++) {
@@ -70,7 +73,7 @@ function meter(ctx, output) {
   }, 100);
 }
 
-function mixer(ctx, loops, debug) {
+function mixer(ctx, clips, debug) {
   const master = ctx.createGain();
   master.gain.value = 0;
   const limiter = ctx.createWaveShaper();
@@ -78,7 +81,10 @@ function mixer(ctx, loops, debug) {
   master.connect(limiter);
   limiter.connect(ctx.destination);
   if (debug) meter(ctx, limiter);
-  const tracks = loops.map(buffer => {
+  const thunder = clips.slice(layers.length);
+  const playing = new Map();
+  let previous = -1;
+  const tracks = clips.slice(0, layers.length).map(buffer => {
     const source = ctx.createBufferSource(), gain = ctx.createGain();
     source.buffer = buffer;
     source.loop = true;
@@ -90,6 +96,31 @@ function mixer(ctx, loops, debug) {
   let last;
   return {
     volume(value) { fade(master.gain, value, ctx.currentTime); },
+    thunder({ volume, cutoff }) {
+      // Select in playback order. A later strike may sound before an earlier one.
+      const count = thunder.length - (previous < 0 ? 0 : 1);
+      let choice = Math.floor(Math.random() * count);
+      if (previous >= 0 && choice >= previous) choice++;
+      previous = choice;
+      const source = ctx.createBufferSource(), filter = ctx.createBiquadFilter(), gain = ctx.createGain();
+      source.buffer = thunder[choice];
+      filter.type = 'lowpass';
+      filter.frequency.value = cutoff;
+      filter.Q.value = 0;
+      gain.gain.value = volume;
+      source.connect(filter).connect(gain).connect(master);
+      playing.set(source, gain);
+      source.onended = () => playing.delete(source);
+      source.start();
+      return choice + 1;
+    },
+    stopThunder() {
+      for (const [source, gain] of playing) {
+        fade(gain.gain, 0, ctx.currentTime);
+        source.stop(ctx.currentTime + .41);
+      }
+      playing.clear();
+    },
     set(levels) {
       levels.forEach((value, i) => {
         if (!last) tracks[i].value = value;
@@ -126,6 +157,7 @@ export function createSound(debug) {
     if (duration) hideTimer = setTimeout(() => { notice.hidden = true; }, duration);
   }
   function pause() {
+    if (!enabled) mix?.stopThunder();
     mix?.volume(0);
     clearTimeout(pauseTimer);
     pauseTimer = setTimeout(() => {
@@ -173,8 +205,8 @@ export function createSound(debug) {
         if (enabled && !hidden && state === '播放' && ctx.state !== 'running') interrupted();
       };
       ctx.resume().catch(() => {});
-      const loops = await Promise.all(layers.map(name => loadLoop(ctx, name)));
-      mix = mixer(ctx, loops, debug);
+      const clips = await Promise.all([...layers, ...thunderFiles].map(name => loadClip(ctx, name)));
+      mix = mixer(ctx, clips, debug);
       loading = false;
       if (hidden) pause();
       else await play();
@@ -198,6 +230,10 @@ export function createSound(debug) {
   button.addEventListener('click', toggle);
   change('靜音');
   return {
+    thunder(event) {
+      if (enabled && !hidden && state === '播放' && ctx.state === 'running') return mix.thunder(event);
+    },
+    stopThunder() { mix?.stopThunder(); },
     capture(air) { from = mixWeather(from, air); },
     update(altitude, air) {
       levels = soundLevels(altitude, mixWeather(from, air));

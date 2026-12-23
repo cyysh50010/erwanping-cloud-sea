@@ -1,7 +1,7 @@
 import { weatherTargets } from './config.js';
 
 export function initialWeather(name) {
-  return name === 'fog' || name === 'rain' ? name : 'clear';
+  return name === 'fog' || name === 'rain' || name === 'storm' ? name : 'clear';
 }
 
 export function smooth(t) {

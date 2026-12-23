@@ -20,6 +20,7 @@ export function createSun(terrain) {
   const { sunDirection } = ground;
   const geometry = new THREE.PlaneGeometry(2, 2);
   const colors = {
+    flash: ground.flash,
     overcast: ground.overcast, fogColor: ground.fogColor, overhead: ground.overhead,
     fogDensity: ground.fogDensity, grain: ground.grain,
     sunDirection, glow: { value: 0 },

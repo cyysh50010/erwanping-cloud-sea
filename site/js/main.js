@@ -18,6 +18,7 @@ import { updateWeather } from './weather-colors.js';
 import { createWeatherMenu } from './weather-ui.js';
 import { createRain } from './rain.js';
 import { createSound } from './sound.js';
+import { createStorm, flashLevel } from './lightning.js';
 
 async function load(path) {
   const response = await fetch(new URL(path, import.meta.url));
@@ -61,13 +62,18 @@ async function start() {
   const rain = createRain(quality.scale, params);
   rain.mesh.material.uniforms.fogColor = terrain.material.uniforms.fogColor;
   scene.add(rain.mesh);
-  createWeatherMenu(initial, name => {
+  const flashEnabled = createWeatherMenu(initial, name => {
     const now = performance.now();
     const air = weather.read(now, clouds.top);
     if (air.name !== name) sound.capture(air);
+    if (storm && name !== 'storm') {
+      storm.clear();
+      storm = null;
+      sound.stopThunder();
+    }
     weather.select(name, now, clouds.top);
     invalidate();
-  });
+  }, invalidate);
   const credit = document.querySelector('.galaxy-credit');
   const { showGalaxy, galaxyStrength } = sun.sky.material.uniforms;
   const clock = createClock(params.get('t'));
@@ -86,6 +92,45 @@ async function start() {
   const debug = debugEnabled
     ? createDebug(view, eye, field, invalidate, quality, clock, showGalaxy, clouds, params.get('panel') === '0') : null;
   const sound = createSound(debugEnabled);
+  const hold = debugEnabled && params.get('flash') === 'hold';
+  const automatic = !hold && !(debugEnabled && params.get('autoflash') === '0');
+  const opening = direction(view.bearing);
+  const flash = terrain.material.uniforms.flash.value;
+  let storm, played;
+  function playThunder(event, start) {
+    const clip = sound.thunder(event);
+    if (clip) played = { id: event.id, start, clip };
+  }
+  if (debug) document.querySelector('#strike').addEventListener('click', () => {
+    if (!hold) storm?.manual(performance.now());
+    invalidate();
+  });
+  function visibility(hidden) {
+    if (!storm) return;
+    if (hidden) storm.pause(performance.now());
+    else storm.resume(performance.now());
+  }
+  document.addEventListener('visibilitychange', () => visibility(document.hidden));
+  window.addEventListener('pagehide', () => visibility(true));
+  window.addEventListener('pageshow', () => visibility(document.hidden));
+  function updateStorm(now, air) {
+    flash[2] = 0;
+    if (!air.thunder) return;
+    if (!storm) {
+      played = null;
+      storm = createStorm(crypto.getRandomValues(new Uint32Array(1))[0], automatic, playThunder);
+      if (document.hidden) storm.pause(now);
+    }
+    storm.advance(now);
+    if (!flashEnabled()) return;
+    const level = hold ? 1 : flashLevel(storm.last, storm.seconds);
+    if (level > 0) {
+      const axis = hold ? opening : direction(storm.last.bearing);
+      flash[0] = axis.x;
+      flash[1] = axis.z;
+      flash[2] = level;
+    }
+  }
   let sunPosition, nightPosition, lastSecond, lastState;
   let firstFrame = true;
   let pending = false;
@@ -124,6 +169,7 @@ async function start() {
     const realTime = performance.now();
     const air = weather.read(realTime, clouds.top);
     sound.update(sunPosition.altitude, air);
+    updateStorm(realTime, air);
     updateWeather(terrain.material.uniforms, air, sunPosition, nightPosition.moon);
     const obscured = air.overcast === 1;
     sun.mesh.material.visible = night.disk.material.visible = night.points.material.visible = !obscured;
@@ -137,11 +183,11 @@ async function start() {
       firstFrame = false;
       requestAnimationFrame(() => revealScene(metadata));
     }
-    if (debug) debug(now, sunPosition, nightPosition, motion, air, drops);
+    if (debug) debug(now, sunPosition, nightPosition, motion, air, drops, storm, flashEnabled(), played, hold);
     // With both clocks frozen, keep the exact presented frame until an input
     // invalidates it. Camera inertia and real-time weather still animate.
     const running = motion.rate !== 0 || clock.state !== '停住';
-    if (gliding || clock.state === '縮時' || air.progress < 1 || drops > 0 ||
+    if (gliding || clock.state === '縮時' || air.progress < 1 || drops > 0 || air.thunder ||
         (running && (debug || clouds.enabled))) {
       pending = true;
       requestAnimationFrame(draw);

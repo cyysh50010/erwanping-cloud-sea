@@ -26,7 +26,7 @@ function continuous(groups, limit) {
   });
 }
 
-for (const name of ['fog', 'rain']) test(name + ' palette follows solar elevation, lunar phase and elevation continuously', () => {
+for (const name of ['fog', 'rain', 'storm']) test(name + ' palette follows solar elevation, lunar phase and elevation continuously', () => {
   const air = target(name);
   continuous([
     scan(351, i => weatherColors(10 - i / 10, 270, -10, 0, air)),

@@ -50,6 +50,15 @@ function cloudPanel(panel, options, field, eye, view, method, invalidate) {
       <dt>風／鳥／蟲／雨</dt><dd id="sound-levels"></dd>
       <dt>輸出音量（1 秒）</dt><dd id="sound-rms">−∞</dd>
       <dt>峰值（10 秒）</dt><dd id="sound-peak">−∞</dd>
+      <dt>雷雨閃光</dt><dd id="flash-state"></dd>
+      <dt>雷雨時鐘</dt><dd id="storm-time">0.00 秒</dd>
+      <dt>閃電次數</dt><dd id="strike-count">0</dd>
+      <dt>上次閃電</dt><dd id="last-strike">—</dd>
+      <dt>距離／雷聲延遲</dt><dd id="strike-delay">—</dd>
+      <dt>上次雷聲</dt><dd id="last-thunder">—</dd>
+    </dl>
+    <div class="body-jump"><button id="strike" disabled>打一次閃電</button></div>
+    <dl>
       <dt>準星命中</dt><dd id="hit"></dd>
       <dt>雲的畫法</dt><dd>${method}</dd>
       <dt>雲流動倍率</dt><dd id="cloud-rate"></dd>
@@ -235,8 +244,20 @@ export function createDebug(view, eye, field, invalidate, quality, clock, showGa
   const [moonAz, moonAlt, phase, moonEvents, starCount] =
     ['moon-az', 'moon-alt', 'moon-phase', 'moon-events', 'star-count']
       .map(id => panel.querySelector('#' + id));
-  return (now, sun, night, motion, air, drops) => {
+  const [flash, seconds, count, strike, delay, thunder, manual] =
+    ['flash-state', 'storm-time', 'strike-count', 'last-strike', 'strike-delay', 'last-thunder', 'strike']
+      .map(id => panel.querySelector('#' + id));
+  return (now, sun, night, motion, air, drops, storm, enabled, played, hold) => {
     meter.record(now);
+    show(flash, enabled ? '開' : '關');
+    show(seconds, (storm?.seconds ?? 0).toFixed(2) + ' 秒');
+    const last = storm?.last;
+    show(count, String(last?.id ?? 0));
+    show(strike, last ? '#' + last.id + '　' + last.start.toFixed(2) + ' 秒' : '—');
+    show(delay, last ? last.distance + ' m ／ ' + last.delay.toFixed(2) + ' 秒' : '—');
+    show(thunder, played ? '#' + played.id + '　' + played.start.toFixed(2) + ' 秒 · ' + played.clip : '—');
+    const disabled = !storm || hold;
+    if (manual.disabled !== disabled) manual.disabled = disabled;
     updateClouds(motion, air, drops);
     show(bearing, (Number(view.bearing.toFixed(2)) % 360).toFixed(2) + '°');
     show(pitch, view.pitch.toFixed(2) + '°');

@@ -25,6 +25,7 @@ export function createClouds(scene, terrain, eye, options, method) {
   const ground = terrain.material.uniforms;
   const uniforms = {
     sea: ground.sea, screen: ground.screen, earth: ground.earth,
+    flash: ground.flash,
     overcast: ground.overcast, fogDensity: ground.fogDensity, fogColor: ground.fogColor,
     overhead: ground.overhead, grain: ground.grain,
     lattice: { value: noise }, gap: { value: 0 },

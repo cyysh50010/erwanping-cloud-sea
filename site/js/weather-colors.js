@@ -24,6 +24,7 @@ export function weatherUniforms() {
   return {
     fogDensity: { value: 0 }, overcast: { value: 0 }, brightness: { value: 1 },
     fogColor: { value: [0, 0, 0] }, overhead: { value: [0, 0, 0] },
+    flash: { value: [0, 0, 0] },
   };
 }
 
@@ -41,6 +42,7 @@ export function updateWeather(uniforms, weather, sun, moon) {
 export const fogShader = `
   uniform float fogDensity, overcast;
   uniform vec3 fogColor, overhead;
+  uniform vec3 flash;
   uniform sampler2D grain;
 
   // World-space variations in scattered light must meet across silhouettes.
@@ -52,7 +54,13 @@ export const fogShader = `
   vec3 fogLight(vec3 d) {
     vec2 uv = vec2(d.x + .73 * d.z, d.y) * vec2(3.4, 6.2);
     float wisps = mist(uv + 17.) + .45 * mist(uv * 2.1 - 9.) + .19 * mist(uv * 4.3);
-    return mix(fogColor, overhead, smoothstep(0., .85, d.y)) * (1. + .08 * wisps);
+    vec3 haze = mix(fogColor, overhead, smoothstep(0., .85, d.y)) * (1. + .08 * wisps);
+    if (flash.z > 0.) {
+      float facing = max(0., dot(d.xz, flash.xy));
+      float light = flash.z * (.024 + .17 * facing * facing * facing);
+      haze += vec3(.86, .93, 1.) * light;
+    }
+    return haze;
   }
   vec3 applyFog(vec3 linearColor, float metres, vec3 d) {
     return mix(fogLight(d), linearColor, exp(-fogDensity * metres));

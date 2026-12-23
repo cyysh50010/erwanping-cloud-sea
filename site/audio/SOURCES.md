@@ -1,8 +1,8 @@
 # 二萬平雲海環境錄音
 
-四份原始錄音的個別頁面均標示 [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/)，可參閱 [BigSoundBank 授權說明](https://bigsoundbank.com/licenses.html)。剪輯後的四個音檔也以 CC0 1.0 提供。這份說明只適用於下列錄音。
+七份原始錄音的個別頁面均標示 [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/)，可參閱 [BigSoundBank 授權說明](https://bigsoundbank.com/licenses.html)。剪輯後的七個音檔也以 CC0 1.0 提供。這份說明只適用於下列錄音。
 
-以 Chrome Web Audio 取樣、濾波、調整音量並軟限幅，再以 WebCodecs 轉為 48 kHz 雙聲道 AAC-LC，目標位元率 128 kbps，封裝為 M4A。各擷取 46 秒，編碼後回解約 46.016 秒。播放時將尾端與開頭交疊 2 秒並交叉淡化。原始檔保留於專案外。這些自然錄音用於模擬環境，並非二萬平現地收音。
+以 Chrome Web Audio 取樣、濾波、調整音量並軟限幅，再以 WebCodecs 轉為 48 kHz 雙聲道 AAC-LC，目標位元率 128 kbps，封裝為 M4A。四層環境聲各擷取 46 秒，編碼後回解約 46.016 秒。播放時將尾端與開頭交疊 2 秒並交叉淡化。原始檔保留於專案外。這些自然錄音用於模擬環境，並非二萬平現地收音。
 
 ## 風　wind.m4a
 
@@ -31,3 +31,28 @@
 - 2026-12-22 取自 [BigSoundBank MP3 原檔](https://bigsoundbank.com/UPLOAD/mp3/1290.mp3?v=d)，長 77.964 秒，共 3122148 位元組。
 - 原檔 SHA-256 為 `aa5a6824c92440431ec38b3de692a941b61fdfa3c29c69b14307651000269360`。
 - 擷取原檔第 3～49 秒，高通 85 Hz、低通 6800 Hz，調整前級增益至 3.40116 倍（目標 RMS -25 dBFS），輸出 745822 位元組。
+
+## 雷聲單次播放
+
+三段於 2026-12-23 下載並核對。各擷取 11 秒，30 Hz 高通、14 kHz 低通，調整至目標 RMS −21 dBFS 後軟限幅，開頭淡入 30 毫秒、結尾淡出 2 秒。各檔編碼後回解 11.008 秒，178,780 位元組。
+
+### thunder1.m4a
+
+- 原錄音 [Thunder #1](https://bigsoundbank.com/thunder-s2718.html)，作者 Joseph SARDIN，CC0 1.0。
+- [BigSoundBank MP3 原檔](https://bigsoundbank.com/UPLOAD/mp3/2718.mp3?v=d) 長 22.992 秒，共 552032 位元組。
+- 原檔 SHA-256 為 `3716987e4152483cf595c202ee1e8962a9689b32f6b62a730526e3f5b1acd7db`。
+- 擷取原檔第 0.56～11.56 秒，前級增益 0.91451 倍。
+
+### thunder2.m4a
+
+- 原錄音 [Thunder #8](https://bigsoundbank.com/thunder-8-s3181.html)，作者 Joseph SARDIN 與 Axeline T.，CC0 1.0。
+- [BigSoundBank MP3 原檔](https://bigsoundbank.com/UPLOAD/mp3/3181.mp3?v=d) 長 41.712 秒，共 1668813 位元組。
+- 原檔 SHA-256 為 `c7856565b603ad38765cca8dc60dc6e74bb6f8a91776ece07604ff2b072f627f`。
+- 擷取原檔第 0.69～11.69 秒，前級增益 0.69734 倍。
+
+### thunder3.m4a
+
+- 原錄音 [Thunder #9](https://bigsoundbank.com/thunder-9-s3182.html)，作者 Joseph SARDIN 與 Axeline T.，CC0 1.0。
+- [BigSoundBank MP3 原檔](https://bigsoundbank.com/UPLOAD/mp3/3182.mp3?v=d) 長 29.496 秒，共 1180173 位元組。
+- 原檔 SHA-256 為 `e0b247663e7522ab5085647ee9ab867c25c14c4652b84cc8907ff3ffe7d14363`。
+- 擷取原檔第 0.6～11.6 秒，前級增益 0.76764 倍。
