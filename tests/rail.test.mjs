@@ -111,6 +111,24 @@ for (const [quality, north, groups, limit] of [['high', 29, 13, 15000], ['low', 
     }
   });
 
+  test(quality + ' north and northeast edges meet the bank in the camera view', () => {
+    const eye = new Vector3(0, floor + 1.6, 0);
+    const bare = createTerrain(field, q.grid);
+    const height = (object,x,z) => new Raycaster(new Vector3(x,floor+8,z), new Vector3(0,-1,0))
+      .intersectObject(object,false)[0].point.y;
+    for (const [x,z,dx,dz] of [[0,-north,0,-1],[-1,-north,0,-1],[2,-north,0,-1],
+      [2.5,-north+.1,1,0],[2.5,-north/2,1,0],[2.5,-6,1,0]]) {
+      const direction = new Vector3(x+dx*.01, -1.6, z+dz*.01);
+      const expected = direction.length();
+      const hit = new Raycaster(eye, direction.normalize()).intersectObject(terrain,false)[0];
+      assert.ok(hit && Math.abs(hit.distance-expected) < .1, 'gap at ' + x + '/' + z);
+      assert.ok(height(terrain,x+dx*.01,z+dz*.01) >= floor-.01);
+      close(height(terrain,x+dx*4,z+dz*4),height(bare,x+dx*4,z+dz*4));
+    }
+    close(height(terrain,-4,0),height(bare,-4,0));
+    assert.ok(height(bare,0,-north) < floor-2);
+  });
+
   test(quality + ' deck and rails use the very same illumination as the ground', () => {
     const ground = terrain.material.uniforms, wood = rail.material.uniforms;
     for (const key of ['sunlight','ambient','direct','sunDirection','moonDirection','moonlight','brightness','overcast']) {
