@@ -32,6 +32,14 @@ export function bed(x,z,y,floor) {
   return h+(y-h)*f*f*f*(10+f*(6*f-15));
 }
 
+// Lower only the fill outside the west shoulder, bounded by the old hillside.
+export function verge(x,z,y,base,floor) {
+  const d=-c*x-s*z-west-edge[0];
+  if(d<=0) return y;
+  const mix=smooth((x+16)/6)*smooth((z+8)/5)*smooth((12-z)/6);
+  return y+mix*Math.min(0,Math.max(base,floor-.74*d)-y);
+}
+
 const [l,r,b,j]=walk, [pitch,length,width]=sleepers;
 export const gravel=`
   vec2 q=mat2(-${c},-${s},-${s},${c})*p.xz;

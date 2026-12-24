@@ -1,5 +1,5 @@
 import * as THREE from '../vendor/three/three.module.js';
-import { bed, sample, createRail, gravel } from './rail.js';
+import { bed, sample, createRail, gravel, verge } from './rail.js';
 import { earthRadius } from './config.js';
 import { fogShader, cloudFogShader, weatherUniforms } from './weather-colors.js';
 
@@ -15,6 +15,7 @@ export function createTerrain({ meta, height }, grid = layers, deck = null) {
   const vertices = new Map();
   const key = (x, z) => (x + radius) * (radius * 2 + 1) + z + radius;
   const step0 = grid[0].step, floor = height(0,0);
+  const road=(x,z)=>sample(x,z,4,(u,v)=>bed(u,v,sample(u,v,step0,height),floor));
 
   // Share positions and normals across cells of every size.
   function vertex(x, z) {
@@ -25,7 +26,8 @@ export function createTerrain({ meta, height }, grid = layers, deck = null) {
     const near = deck && Math.abs(x)<=step0 && z>=-80 && z<=step0;
     const read = f => near ? sample(x,z,step0,f) : f(x,z);
     const y = read(height);
-    positions.push(x, near ? bed(x,z,y,floor) : y, z);
+    const lip=near && x>=-16 && x<=0 && z>=-8 && z<=12;
+    positions.push(x, lip ? verge(x,z,road(x,z),y,floor) : near ? bed(x,z,y,floor) : y, z);
     normals.push(read((x,z)=>height(x-20,z)-height(x+20,z)),40,
                  read((x,z)=>height(x,z-20)-height(x,z+20)));
     return index;
@@ -34,13 +36,15 @@ export function createTerrain({ meta, height }, grid = layers, deck = null) {
   // Split any cell touching a finer band, including cells crossing 4 or 15 km.
   const cells = [];
   function visit(x, z, level) {
-    const step = grid[level]?.step ?? 4;
+    const fine=level===-1;
+    const step=grid[level]?.step ?? (fine?4:1);
     const nearest = Math.hypot(Math.max(0, x, -x - step), Math.max(0, z, -z - step));
     if (nearest >= radius) return;
     // Include the adjacent coarse cells to share the new boundary vertices.
     const local = deck && level===0 && nearest<=Math.hypot(80,step);
-    const inner = local ? {step:4} : grid[level-1];
-    if (local ? x>=-step && x<step && z>=-80 && z<step : nearest<inner?.radius) {
+    const inner = local ? {step:4} : fine ? {step:1} : grid[level-1];
+    if (fine ? x>=-16 && x<0 && z>=-8 && z<12 :
+        local ? x>=-step && x<step && z>=-80 && z<step : nearest<inner?.radius) {
       for (let dz = 0; dz < step; dz += inner.step) {
         for (let dx = 0; dx < step; dx += inner.step) visit(x + dx, z + dz, level - 1);
       }
@@ -76,7 +80,7 @@ export function createTerrain({ meta, height }, grid = layers, deck = null) {
     }
     if (border.length === 4) {
       indices.push(a, b, d, d, b, c);
-    } else if (divisions>4) {
+    } else if (divisions>4 || positions[c*3]-positions[a*3]===4) {
       // Preserve the original diagonal across the four sides of the patch.
       const pivot = border.indexOf(c)>2 ? d : b;
       for (let i=0; i<border.length; i++) {
@@ -96,8 +100,7 @@ export function createTerrain({ meta, height }, grid = layers, deck = null) {
   geometry.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
   geometry.setIndex(indices);
   const terrain = new THREE.Mesh(geometry, groundMaterial(radius,deck));
-  if (deck) terrain.add(createRail(deck,(x,z)=>sample(x,z,4,
-    (u,v)=>positions[3*vertices.get(key(u,v))+1]),terrain.material.uniforms,lighting));
+  if (deck) terrain.add(createRail(deck,road,terrain.material.uniforms,lighting));
   return terrain;
 }
 

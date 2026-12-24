@@ -79,6 +79,51 @@ test('height resources match v1.4 git blobs', () => {
   }
 });
 
+// At 270 degrees, project the actual wood into the marked 1920 x 1080 view.
+// Count only the first 21 metres beyond the ballast, excluding the distant hillside.
+function nearGrass(rail, at, x0, y0, x1, y1) {
+  const f=540*Math.sqrt(3), eye=floor+1.6, blocked=new Uint8Array(1920*1080);
+  const {index,attributes:{position}}=rail.geometry;
+  const matrix=new Matrix4();
+  rail.updateMatrix();
+  for(let i=0;i<rail.count;i++) {
+    rail.getMatrixAt(i,matrix);
+    if (matrix.elements[12]>-2.9) continue;
+    matrix.premultiply(rail.matrix);
+    const points=Array.from({length:position.count},(_,j)=>{
+      const {x,y,z}=new Vector3().fromBufferAttribute(position,j).applyMatrix4(matrix);
+      if(x>=-1) return null;
+      return [960+f*z/x,540+f*(y-eye)/x];
+    });
+    if(points.includes(null)) continue;
+    for(let j=0;j<index.count;j+=3) {
+      const v=[0,1,2].map(k=>points[index.getX(j+k)]);
+      const xs=v.map(a=>a[0]), ys=v.map(a=>a[1]);
+      for(let row=Math.max(y0,Math.floor(Math.min(...ys)));row<Math.min(y1,Math.max(...ys));row++){
+        for(let col=Math.max(x0,Math.floor(Math.min(...xs)));col<Math.min(x1,Math.max(...xs));col++){
+          const signs=v.map(([x,y],k)=>{
+            const [u,w]=v[(k+1)%3];
+            return (col+.5-x)*(w-y)-(row+.5-y)*(u-x);
+          });
+          if(Math.min(...signs)>=0 || Math.max(...signs)<=0) blocked[row*1920+col]=1;
+        }
+      }
+    }
+  }
+  let count=0;
+  for(let x=x0;x<x1;x++){
+    const k=(959.5-x)/f, across=c-s*k, start=3.35/across, end=24.35/across;
+    const row=d=>540+f*(eye-at(-d,k*d).y)/d;
+    const bottom=row(start);
+    let top=Math.min(bottom,row(end));
+    for(const rate of [1,Math.abs(k),Math.abs(k-1)]) {
+      for(let i=Math.ceil(start*rate);i<end*rate;i++) top=Math.min(top,row(i/rate));
+    }
+    for(let y=y0;y<y1;y++) if(y+.5>=top && y+.5<bottom && !blocked[y*1920+x]) count++;
+  }
+  return count;
+}
+
 for (const [quality, groups, limit] of [['high', 13, 15000], ['low', 8, 8000]]) {
   const q = selectQuality(quality);
   const terrain = createTerrain(field, q.grid, deck(q));
@@ -171,6 +216,14 @@ for (const [quality, groups, limit] of [['high', 13, 15000], ['low', 8, 8000]]) 
     assert.ok(rail.material.depthTest && rail.material.depthWrite && !rail.material.transparent);
   });
 
+  test(quality + ' foreground grass through the X rails is at most half of 4015fb8', t => {
+    const {at}=surface(terrain);
+    const pixels=nearGrass(rail,at,350,785,1216,936);
+    const baseline=quality==='high'?48668:48677;
+    t.diagnostic(JSON.stringify({pixels,baseline}));
+    assert.ok(pixels>0 && 2*pixels<=baseline);
+  });
+
   test(quality + ' skirt joins original triangles, slopes and visible limits', t => {
     const {at,edges,vertices}=surface(terrain);
     const bare=surface(old).at;
@@ -193,7 +246,7 @@ for (const [quality, groups, limit] of [['high', 13, 15000], ['low', 8, 8000]]) 
     const occluded = (x,z,y) => {
       const eye=floor+1.6;
       for(const end of [Math.abs(x),Math.abs(z),Math.abs(x+z)]) {
-        for(let k=4;k<end;k+=4) {
+        for(let k=1;k<end;k++) {
           const f=k/end;
           if(at(f*x,f*z).y>eye+(y-eye)*f+.000001) return true;
         }
