@@ -8,12 +8,14 @@ import { skySettings } from '../site/js/sky-colors.js';
 import { nightLight } from '../site/js/night.js';
 import { weatherAt } from '../site/js/weather.js';
 import { field } from './terrain-fixture.mjs';
+import { execFileSync } from 'node:child_process';
+import * as config from '../site/js/config.js';
 
 const floor = field.height(0, 0);
 const close = (a, b) => assert.ok(Math.abs(a - b) <= .01, a + ' vs ' + b);
 const deck = (q, query = '') => deckFor(new URLSearchParams(query), q);
 
-test('only debug=1&rail=0 removes the entire platform and preserves the old terrain', () => {
+test('only debug=1&rail=0 removes the entire foreground and preserves the old terrain', () => {
   const q = selectQuality('high');
   for (const query of ['', 'rail=0', 'debug=0&rail=0', 'debug=1&rail=1']) assert.ok(deck(q, query));
   const off = deck(q, 'debug=1&rail=0');
@@ -24,11 +26,69 @@ test('only debug=1&rail=0 removes the entire platform and preserves the old terr
   close(down.intersectObject(bare)[0].distance, 1.6);
 });
 
-for (const [quality, north, groups, limit] of [['high', 29, 13, 15000], ['low', 15.5, 8, 8000]]) {
+const angle = 17*Math.PI/180, c = Math.cos(angle), s = Math.sin(angle);
+function grade(z) {
+  const u = Math.max(0, Math.abs(z)-6);
+  return floor + Math.sign(z)*.042*(u <= 8 ? u*u/16 : u-4);
+}
+
+// Index the actual triangles under the sampling area, independently of terrain generation.
+function surface(mesh) {
+  const { index, attributes: {position} } = mesh.geometry;
+  const bins = new Map(), edges = new Map(), vertices = new Map();
+  const bin = x => Math.floor(x/4);
+  for(let i=0; i<index.count; i+=3) {
+    const ids = [0,1,2].map(j => index.getX(i+j));
+    const [a,b,d] = ids.map(j => new Vector3().fromBufferAttribute(position,j));
+    if(Math.abs(a.x)>200 || Math.abs(a.z)>200) continue;
+    const n = b.clone().sub(a).cross(d.clone().sub(a));
+    assert.ok(n.y>0, 'vertical, inverted or degenerate face');
+    const slope = Math.atan2(Math.hypot(n.x,n.z),n.y)*180/Math.PI;
+    const face = {a,b,d,n,slope};
+    for(const [j,id] of ids.entries()) {
+      const other=ids[(j+1)%3], key=[Math.min(id,other),Math.max(id,other)].join('/');
+      edges.set(key,(edges.get(key)||0)+1);
+      vertices.set(id,[a,b,d][j]);
+    }
+    for(let x=bin(Math.min(a.x,b.x,d.x));x<=bin(Math.max(a.x,b.x,d.x));x++) {
+      for(let z=bin(Math.min(a.z,b.z,d.z));z<=bin(Math.max(a.z,b.z,d.z));z++) {
+        const key=x*1000+z;
+        if(!bins.has(key)) bins.set(key,[]);
+        bins.get(key).push(face);
+      }
+    }
+  }
+  const at = (x,z) => {
+    const left = (a,b) => (b.z-a.z)*(x-a.x) >= (b.x-a.x)*(z-a.z)-1e-7;
+    const group=bins.get(bin(x)*1000+bin(z));
+    for(const {a,b,d,n,slope} of group) {
+      if(left(a,b) && left(b,d) && left(d,a)) {
+        return {y:a.y-((x-a.x)*n.x+(z-a.z)*n.z)/n.y,slope};
+      }
+    }
+    throw Error('hole at '+x+'/'+z);
+  };
+  return {at,edges,vertices};
+}
+
+test('height resources match v1.4 git blobs', () => {
+  for(const [name,hash] of [['terrain-v2.bin','7d6b59a47997975da5600b49200ed3e60073c16b'],
+    ['terrain.json','7691181118669b1a27518e131337529551cbda56']]) {
+    const blob = execFileSync('git',['hash-object','site/data/'+name],{cwd:new URL('../',import.meta.url)});
+    assert.equal(blob.toString().trim(),hash);
+  }
+});
+
+for (const [quality, groups, limit] of [['high', 13, 15000], ['low', 8, 8000]]) {
   const q = selectQuality(quality);
   const terrain = createTerrain(field, q.grid, deck(q));
   const rail = terrain.children[0];
-  test(quality + ' deck and all X rails have the specified dimensions', () => {
+  const old = createTerrain(field,q.grid,deck(q,'debug=1&rail=0'));
+  const localHeight = (at,x,z) => at(c*x-s*z,s*x+c*z).y;
+
+  test(quality + ' angled X rails, steel, sleepers, drain and ballast', t => {
+    assert.ok(Math.abs(rail.rotation.y+angle) <= .1*Math.PI/180, 'bearing 17 degrees');
+    const {at} = surface(terrain);
     const unit = new Box3().setFromBufferAttribute(rail.geometry.attributes.position);
     const boxes = [];
     for (let i = 0; i < rail.count; i++) {
@@ -38,32 +98,30 @@ for (const [quality, north, groups, limit] of [['high', 29, 13, 15000], ['low', 
       const size = box.getSize(new Vector3()), p = box.getCenter(new Vector3());
       boxes.push({ box, size, p, matrix });
     }
-    const slab = boxes.find(b => b.size.x > 1);
-    close(slab.box.min.x, -3.3);
-    close(slab.box.max.x, 2.5);
-    close(slab.box.min.z, -north);
-    close(slab.box.max.z, 7);
-    close(slab.box.max.y, floor);
-    close(slab.size.y, .3);
     const posts = boxes.filter(b => b.size.y > 1).sort((a,b) => b.p.z - a.p.z);
     assert.equal(posts.length, groups * 4);
     for (let i = 0; i < posts.length; i++) {
-      const {p, size, box} = posts[i];
+      const {p, size, box, matrix} = posts[i];
       close(p.x, -3);
       close(size.z, .12);
-      close(box.min.y, floor);
+      close(size.x, .12);
+      close(matrix.elements[4],0);
+      close(matrix.elements[6],0);
+      close(box.min.y, localHeight(at,p.x,p.z));
       close(p.z, (2 - Math.floor(i / 4)) * 2.72 + (1.5 - i % 4) * .82);
       if (i && i % 4 === 0) close(posts[i-1].box.min.z - box.max.z, .14);
     }
     for (let g = 0; g < groups; g++) {
       const z = (2 - g) * 2.72;
       const bars = boxes.filter(b => b.size.z > 2 && Math.abs(b.p.z - z) < .01);
+      const y = localHeight(at,-3,z);
       assert.equal(bars.length, 3);
       for (const h of [.16, .94, 1.16]) {
-        const bar = bars.find(b => Math.abs(b.p.y - floor - h) < .01);
-        close(bar.size.y, .08);
+        const bar = bars.find(b => Math.abs(b.p.y - y - h) <= .01);
+        assert.ok(bar,'missing bar '+z+'/'+h);
+        close(bar.matrix.elements[5], .08);
         close(bar.p.x, -3);
-        if (h === 1.16) { close(bar.box.max.y, floor + 1.2); close(bar.size.z, 2.58); }
+        if (h === 1.16) { close(bar.p.y+.04, y+1.2); close(bar.size.z, 2.58); }
       }
       for (const center of [z - .82, z, z + .82]) {
         const cross = boxes.filter(b => b.size.y > .5 && b.size.y < 1 && Math.abs(b.p.z - center) < .01);
@@ -71,65 +129,96 @@ for (const [quality, north, groups, limit] of [['high', 29, 13, 15000], ['low', 
         assert.ok(cross[0].matrix.elements[9] * cross[1].matrix.elements[9] < 0);
         for (const b of cross) {
           close(new Vector3().setFromMatrixColumn(b.matrix, 1).length(), .1);
-          close(b.p.y, floor + .55);
+          close(b.p.y, localHeight(at,-3,center) + .55);
         }
       }
     }
-    const count = rail.geometry.index.count / 3 * rail.count + (terrain.geometry.index.count - createTerrain(field, q.grid).geometry.index.count) / 3;
+    const tracks = [-1.65,-.84].map(x => boxes.filter(b=>Math.abs(b.p.x-x)<.01).sort((a,b)=>a.p.z-b.p.z));
+    for(const run of tracks) {
+      let z = -45;
+      for(const b of run) {
+        close(b.box.min.z,z);
+        z=b.box.max.z;
+        close(b.size.x,.05);
+        close(b.matrix.elements[5],.094);
+        for(const f of [-.5,0,.5]) {
+          const bottom = new Vector3(0,-.5,f).applyMatrix4(b.matrix);
+          const h=localHeight(at,bottom.x,bottom.z);
+          assert.ok(bottom.y-h <= .01);
+          if(bottom.z>=-42 && bottom.z<=7) close(bottom.y,h);
+          if(bottom.z===-45 || bottom.z===10) assert.ok(bottom.y+.094 < h);
+        }
+      }
+      close(z,10);
+    }
+    close(tracks[1][0].box.min.x-tracks[0][0].box.max.x,.76);
+    const {west,east,north,south,walk,sleepers} = config.platform;
+    assert.deepEqual([west,east,north,south],[3.35,2.6,45,10]);
+    assert.deepEqual(walk,[2.45,2.95,.05,1]);
+    assert.deepEqual(sleepers,[.6,1.5,.2]);
+    // Verify the generated material as well as the settings it consumed.
+    const shader=terrain.material.fragmentShader.replace(/\s/g,'');
+    for(const expression of ['min(10.-z,z+45.)','min(3.35-w,w+2.6)',
+      'w>2.45&&w<2.95','min(w-2.45,2.95-w)<0.05','fract(z/1.+.5)',
+      'fract(z/0.6+.5)','abs(w-'+((1.65+.84)/2)+')<0.75','fwidth(z)']) {
+      assert.ok(shader.includes(expression),expression);
+    }
+    assert.equal(old.children.length,0);
+    assert.doesNotMatch(old.material.fragmentShader,/gravel/);
+    const count = rail.geometry.index.count / 3 * rail.count + (terrain.geometry.index.count - old.geometry.index.count) / 3 + (quality==='high'?12:8);
+    t.diagnostic('triangles including replacement and extra border faces '+count);
     assert.ok(count > 0 && count <= limit);
     assert.ok(rail.material.depthTest && rail.material.depthWrite && !rail.material.transparent);
   });
 
-  test(quality + ' terrain cut stays outside slab and retains every uphill edge', () => {
-    const {index, attributes:{position:p}} = terrain.geometry;
-    const top = new Vector3(), mid = new Vector3(), edge = new Vector3();
-    let walls = 0;
-    for (let i = 0; i < index.count; i += 3) {
-      const a = index.getX(i), b = index.getX(i+1), c = index.getX(i+2);
-      if (Math.abs(p.getX(a)) > 81 || Math.abs(p.getZ(a)) > 81) continue;
-      top.fromBufferAttribute(p,a);
-      mid.fromBufferAttribute(p,b);
-      edge.fromBufferAttribute(p,c);
-      const normal = new Vector3().subVectors(mid,top).cross(new Vector3().subVectors(edge,top));
-      assert.ok(normal.y >= -1e-4 && normal.length() > 1e-7);
-      if (Math.abs(normal.y) < 1e-5) walls++;
-      for (let u = 0; u <= 20; u++) for (let v = 0; v <= 20-u; v++) {
-        const x = (top.x*u + mid.x*v + edge.x*(20-u-v))/20;
-        const z = (top.z*u + mid.z*v + edge.z*(20-u-v))/20;
-        assert.ok(x <= -3.2999 || x >= 2.4999 || z >= 6.9999 || z <= -north+.0001);
+  test(quality + ' skirt joins original triangles, slopes and visible limits', t => {
+    const {at,edges,vertices}=surface(terrain);
+    const bare=surface(old).at;
+    const width=q.grid[0].step;
+    let frame=0, border=0, outside=0, err=0, visible=0, hidden=0, seen=0;
+    for(const [key,count] of edges) {
+      const [a,b]=key.split('/').map(i=>vertices.get(+i));
+      if([a,b].every(v=>Math.max(Math.abs(v.x),Math.abs(v.z))<=100)) assert.equal(count,2,key);
+    }
+    for(const {x,y,z} of vertices.values()) {
+      if(Math.abs(x)>width || z < -80 || z>width) continue;
+      if(Math.abs(x)===width || z===-80 || z===width) {
+        frame++;
+        border=Math.max(border,Math.abs(y-bare(x,z).y));
       }
     }
-    assert.ok(walls > 0);
-    const old = createTerrain(field, q.grid);
-    const down = new Vector3(0,-1,0);
-    for (const [x,z] of [[2.5,0],[2.5,5],[-2.9,7],[0,7],[2,7]]) {
-      const origin = new Vector3(x, floor + 5, z);
-      const y = new Raycaster(origin, down).intersectObject(old)[0].point.y;
-      const start = new Vector3(0, floor + (y - floor)/2, 0);
-      const hit = new Raycaster(start, new Vector3(x,0,z).normalize()).intersectObject(terrain, false)[0];
-      close(hit.distance, Math.hypot(x,z));
+    assert.equal(frame, (6*width+160)/4);
+    // On this triangulation y is linear between grid crossings, including
+    // the x+z diagonals. Test the whole sightline, ignoring the wood and rails.
+    const occluded = (x,z,y) => {
+      const eye=floor+1.6;
+      for(const end of [Math.abs(x),Math.abs(z),Math.abs(x+z)]) {
+        for(let k=4;k<end;k+=4) {
+          const f=k/end;
+          if(at(f*x,f*z).y>eye+(y-eye)*f+.000001) return true;
+        }
+      }
+      return false;
+    };
+    for(let x=-100;x<=100;x+=.5) for(let z=-100;z<=100;z+=.5) {
+      const {y,slope}=at(x,z);
+      const w=-x*c-z*s, along=x*s-z*c;
+      const dist=Math.hypot(Math.max(0,w-3.35,-2.6-w),Math.max(0,along-45,-10-along));
+      if(dist>21) outside=Math.max(outside,Math.abs(y-bare(x,z).y));
+      if(!dist) err=Math.max(err,Math.abs(y-grade(-along)));
+      if(occluded(x,z,y)) hidden=Math.max(hidden,slope);
+      else { visible=Math.max(visible,slope); seen++; }
     }
+    // Include the oblique sides, which the half-metre lattice can narrowly miss.
+    for (let j=-4500;j<=1000;j+=2) for (const x of [-3.35,2.6]) {
+      err=Math.max(err,Math.abs(localHeight(at,x,j/100)-grade(j/100)));
+    }
+    t.diagnostic(JSON.stringify({frame,border,outside,err,visible,hidden,seen,samples:401*401}));
+    assert.ok(border<=.001 && outside<=.01 && err<=.04);
+    assert.ok(visible<=45 && hidden<=60);
   });
 
-  test(quality + ' north and northeast edges meet the bank in the camera view', () => {
-    const eye = new Vector3(0, floor + 1.6, 0);
-    const bare = createTerrain(field, q.grid);
-    const height = (object,x,z) => new Raycaster(new Vector3(x,floor+8,z), new Vector3(0,-1,0))
-      .intersectObject(object,false)[0].point.y;
-    for (const [x,z,dx,dz] of [[0,-north,0,-1],[-1,-north,0,-1],[2,-north,0,-1],
-      [2.5,-north+.1,1,0],[2.5,-north/2,1,0],[2.5,-6,1,0]]) {
-      const direction = new Vector3(x+dx*.01, -1.6, z+dz*.01);
-      const expected = direction.length();
-      const hit = new Raycaster(eye, direction.normalize()).intersectObject(terrain,false)[0];
-      assert.ok(hit && Math.abs(hit.distance-expected) < .1, 'gap at ' + x + '/' + z);
-      assert.ok(height(terrain,x+dx*.01,z+dz*.01) >= floor-.01);
-      close(height(terrain,x+dx*4,z+dz*4),height(bare,x+dx*4,z+dz*4));
-    }
-    close(height(terrain,-4,0),height(bare,-4,0));
-    assert.ok(height(bare,0,-north) < floor-2);
-  });
-
-  test(quality + ' deck and rails use the very same illumination as the ground', () => {
+  test(quality + ' track, earth and wood use the very same illumination', () => {
     const ground = terrain.material.uniforms, wood = rail.material.uniforms;
     for (const key of ['sunlight','ambient','direct','sunDirection','moonDirection','moonlight','brightness','overcast']) {
       assert.ok(ground[key] && wood[key] === ground[key], key);
