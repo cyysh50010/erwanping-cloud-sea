@@ -47,6 +47,7 @@ function cloudPanel(panel, options, field, eye, view, method, invalidate) {
       <input id="cloudtop" type="number" min="1200" max="1920" step="1" inputmode="numeric"> 公尺
     </label>
     <dl>
+      <dt>整頁縮放</dt><dd id="page-scale"></dd>
       <dt>天氣</dt><dd id="weather-state"></dd>
       <dt>能見度</dt><dd id="visibility"></dd>
       <dt>目前雲頂</dt><dd id="current-top"></dd>
@@ -237,6 +238,7 @@ export function createDebug(view, eye, field, invalidate, quality, clock, showGa
     invalidate();
   });
 
+  const scale = panel.querySelector('#page-scale');
   const meter = new FrameRate();
   const fields = ['bearing', 'pitch', 'fov', 'fps', 'average'].map(id => panel.querySelector('#' + id));
   const [bearing, pitch, fov, current, average] = fields;
@@ -255,6 +257,7 @@ export function createDebug(view, eye, field, invalidate, quality, clock, showGa
       .map(id => panel.querySelector('#' + id));
   return (now, sun, night, motion, air, drops, storm, enabled, played, hold) => {
     meter.record(now);
+    show(scale, window.visualViewport?.scale.toFixed(2) ?? '—');
     show(flash, enabled ? '開' : '關');
     show(seconds, (storm?.seconds ?? 0).toFixed(2) + ' 秒');
     const last = storm?.last;

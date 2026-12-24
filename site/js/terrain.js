@@ -1,4 +1,5 @@
 import * as THREE from '../vendor/three/three.module.js';
+import { cutDeck, createRail } from './rail.js';
 import { earthRadius } from './config.js';
 import { fogShader, cloudFogShader, weatherUniforms } from './weather-colors.js';
 
@@ -8,7 +9,7 @@ export const layers = [
   { radius: 20000, step: 480 },
 ];
 
-export function createTerrain({ meta, height }, grid = layers) {
+export function createTerrain({ meta, height }, grid = layers, deck = null) {
   const radius = Math.min(meta.radius, grid.at(-1).radius);
   const positions = [], normals = [], indices = [];
   const vertices = new Map();
@@ -52,6 +53,8 @@ export function createTerrain({ meta, height }, grid = layers) {
     for (let x = -extent; x < extent; x += outer) visit(x, z, grid.length - 1);
   }
 
+  const origin = vertices.get(key(0, 0));
+  const cut = deck && cutDeck(deck, origin, positions, normals, indices);
   // Where a coarse edge meets a finer one, include every existing edge vertex
   // in a triangle fan. Regular cells retain the original two triangles.
   for (const { corners, divisions } of cells) {
@@ -67,7 +70,10 @@ export function createTerrain({ meta, height }, grid = layers) {
         if (mid !== undefined) border.push(mid);
       }
     }
-    if (border.length === 4) {
+    if (cut && corners.includes(origin)) {
+      cut(a, b, d);
+      cut(d, b, c);
+    } else if (border.length === 4) {
       indices.push(a, b, d, d, b, c);
     } else {
       const center = vertex((positions[a * 3] + positions[c * 3]) / 2,
@@ -81,8 +87,15 @@ export function createTerrain({ meta, height }, grid = layers) {
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
   geometry.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
   geometry.setIndex(indices);
-  return new THREE.Mesh(geometry, groundMaterial(radius));
+  const terrain = new THREE.Mesh(geometry, groundMaterial(radius));
+  if (deck) terrain.add(createRail(deck, positions[origin*3+1], terrain.material.uniforms, lighting));
+  return terrain;
 }
+
+const lighting = `float light = sunlight * max(0., dot(up, sunDirection));
+        vec3 tint = ambient + light * direct;
+        tint += vec3(0.42, 0.63, 1.0) * moonlight * max(0., dot(up, moonDirection));
+        if (overcast > 0.) tint = ambient * brightness + (tint - ambient) * (1. - overcast);`;
 
 // A repeatable, mipmapped grain keeps the nearest ground from looking flat.
 function grainTexture() {
@@ -156,10 +169,7 @@ function groundMaterial(radius) {
         vec3 forest = mix(vec3(0.105, 0.255, 0.135), vec3(0.026, 0.115, 0.099), pine);
         float rock = smoothstep(0.21, 0.48, 1. - up.y + 0.15 * (mottling - 0.5));
         vec3 base = mix(forest, vec3(0.27, 0.27, 0.245), rock);
-        float light = sunlight * max(0., dot(up, sunDirection));
-        vec3 tint = ambient + light * direct;
-        tint += vec3(0.42, 0.63, 1.0) * moonlight * max(0., dot(up, moonDirection));
-        if (overcast > 0.) tint = ambient * brightness + (tint - ambient) * (1. - overcast);
+        ${lighting}
         vec3 ground = base * tint * (0.43 + 1.14 * mottling + 0.35 * detail);
         float distanceKm = length(p.xz) * 0.001;
         float transmission = exp(-0.125 * distanceKm);

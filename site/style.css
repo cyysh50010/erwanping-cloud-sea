@@ -12,6 +12,14 @@ canvas {
   touch-action: none;
 }
 
+.timeline, .weather, .weather button, #weather-menu, .sources-link, .galaxy-credit {
+  touch-action: none;
+}
+
+.debug, .debug-body {
+  touch-action: pan-y;
+}
+
 canvas:active {
   cursor: grabbing;
 }
@@ -591,6 +599,10 @@ canvas:active {
 
 @media (min-width: 1101px) and (max-width: 1290px) {
   body:has(.debug[open]) .timeline { left: calc(50% + 108px); }
+}
+
+@media (any-pointer: coarse) {
+  .debug input, .debug select, .calendar input { font-size: 16px; }
 }
 
 @media (max-width: 355px) {

@@ -2,6 +2,7 @@ import * as THREE from '../vendor/three/three.module.js';
 import { viewpoint, verticalFov } from './config.js';
 import { decodeTerrain, eyePosition } from './geo.js';
 import { unpackTerrain } from './unpack-terrain.js';
+import { deckFor } from './rail.js';
 import { createTerrain } from './terrain.js';
 import { View, attachControls, direction } from './controls.js';
 import { createDebug } from './debug.js';
@@ -49,7 +50,7 @@ async function start() {
   const renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true });
   renderer.setPixelRatio(quality.scale);
   const scene = new THREE.Scene();
-  const terrain = createTerrain(field, quality.grid);
+  const terrain = createTerrain(field, quality.grid, deckFor(params, quality));
   const sun = createSun(terrain);
   const night = createNight(terrain, sun.sky, stars, galaxy, moon, quality);
   scene.add(terrain, sun.sky, sun.mesh, night.points, night.disk);
