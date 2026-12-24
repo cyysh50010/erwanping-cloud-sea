@@ -2,6 +2,7 @@ import * as THREE from '../vendor/three/three.module.js';
 import { viewpoint, verticalFov } from './config.js';
 import { decodeTerrain, eyePosition } from './geo.js';
 import { unpackTerrain } from './unpack-terrain.js';
+import { deckFor } from './rail.js';
 import { createTerrain } from './terrain.js';
 import { View, attachControls, direction } from './controls.js';
 import { createDebug } from './debug.js';
@@ -19,6 +20,7 @@ import { updateWeather } from './weather-colors.js';
 import { createWeatherMenu } from './weather-ui.js';
 import { createRain } from './rain.js';
 import { createSound } from './sound.js';
+import { setupPhoto } from './photo.js';
 import { createStorm, flashLevel } from './lightning.js';
 
 async function load(path) {
@@ -49,18 +51,17 @@ async function start() {
   const renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true });
   renderer.setPixelRatio(quality.scale);
   const scene = new THREE.Scene();
-  const terrain = createTerrain(field, quality.grid);
+  const terrain = createTerrain(field, quality.grid, deckFor(params, quality));
   const sun = createSun(terrain);
   const night = createNight(terrain, sun.sky, stars, galaxy, moon, quality);
   scene.add(terrain, sun.sky, sun.mesh, night.points, night.disk);
   const eye = eyePosition(field, viewpoint);
   const clouds = cloudOptions(params);
   const debugEnabled = params.get('debug') === '1';
-  const drawClouds = clouds.enabled || debugEnabled
-    ? createClouds(scene, terrain, eye, clouds, quality.clouds) : null;
+  const drawClouds = createClouds(scene, terrain, eye, quality.clouds);
   const cloudClock = createCloudClock(fixedCloudTime(params));
   const initial = initialWeather(params.get('weather'));
-  const weather = createWeather(initial);
+  const weather = createWeather(initial, clouds.enabled);
   const rain = createRain(quality.scale, params);
   rain.mesh.material.uniforms.fogColor = terrain.material.uniforms.fogColor;
   scene.add(rain.mesh);
@@ -75,7 +76,7 @@ async function start() {
     }
     weather.select(name, now, clouds.top);
     invalidate();
-  }, invalidate);
+  }, invalidate, clouds.enabled, weather.toggle);
   const credit = document.querySelector('.galaxy-credit');
   const { showGalaxy, galaxyStrength } = sun.sky.material.uniforms;
   const clock = createClock(params.get('t'));
@@ -134,7 +135,13 @@ async function start() {
       flash[2] = level;
     }
   }
-  let sunPosition, nightPosition, lastSecond, lastState;
+  let sunPosition, nightPosition, lastSecond, lastState, motion, air;
+  // Reuse the displayed frame for photos without advancing any clocks.
+  function paint() {
+    drawClouds(renderer, camera, motion, sunPosition, nightPosition.moon, air);
+    renderer.render(scene, camera);
+  }
+  setupPhoto(renderer, night.points.material.uniforms.photoScale, paint, () => sunPosition.time, credit);
   let firstFrame = true;
   let pending = false;
   let previous = 0;
@@ -170,7 +177,7 @@ async function start() {
     camera.lookAt(eye.x + d.x, eye.y + d.y, eye.z + d.z);
     // Weather advances on every rendered frame, independent of the ephemeris cache.
     const realTime = performance.now();
-    const air = weather.read(realTime, clouds.top);
+    air = weather.read(realTime, clouds.top);
     sound.update(sunPosition.altitude, air);
     updateStorm(realTime, air);
     updateWeather(terrain.material.uniforms, air, sunPosition, nightPosition.moon);
@@ -178,10 +185,9 @@ async function start() {
     sun.mesh.material.visible = night.disk.material.visible = night.points.material.visible = !obscured;
     const hideCredit = obscured || !showGalaxy.value || galaxyStrength.value <= 0;
     if (credit.hidden !== hideCredit) credit.hidden = hideCredit;
-    const motion = cloudClock(realTime, clock.state);
+    motion = cloudClock(realTime, clock.state);
     const drops = rain.update(realTime, air.rain);
-    if (drawClouds) drawClouds(renderer, camera, motion, sunPosition, nightPosition.moon, air.top);
-    renderer.render(scene, camera);
+    paint();
     if (firstFrame) {
       firstFrame = false;
       requestAnimationFrame(() => revealScene(metadata));
@@ -191,7 +197,7 @@ async function start() {
     // invalidates it. Camera inertia and real-time weather still animate.
     const running = motion.rate !== 0 || clock.state !== '停住';
     if (gliding || clock.state === '縮時' || air.progress < 1 || drops > 0 || air.thunder ||
-        (running && (debug || clouds.enabled))) {
+        air.fading || (running && (debug || air.amount))) {
       pending = true;
       requestAnimationFrame(draw);
     }
@@ -207,8 +213,8 @@ async function start() {
   }
 
   // Wake the static non-debug view too, without rendering at 60 fps while idle.
-  if (!debug && !drawClouds) setInterval(() => {
-    if (clock.state === '現在') invalidate();
+  if (!debug) setInterval(() => {
+    if (clock.state === '現在' && !terrain.material.uniforms.amount.value) invalidate();
   }, 1000);
   window.addEventListener('resize', resize);
   resize();

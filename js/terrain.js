@@ -1,4 +1,5 @@
 import * as THREE from '../vendor/three/three.module.js';
+import { bed, sample, createRail, gravel, verge } from './rail.js';
 import { earthRadius } from './config.js';
 import { fogShader, cloudFogShader, weatherUniforms } from './weather-colors.js';
 
@@ -8,11 +9,13 @@ export const layers = [
   { radius: 20000, step: 480 },
 ];
 
-export function createTerrain({ meta, height }, grid = layers) {
+export function createTerrain({ meta, height }, grid = layers, deck = null) {
   const radius = Math.min(meta.radius, grid.at(-1).radius);
   const positions = [], normals = [], indices = [];
   const vertices = new Map();
   const key = (x, z) => (x + radius) * (radius * 2 + 1) + z + radius;
+  const step0 = grid[0].step, floor = height(0,0);
+  const road=(x,z)=>sample(x,z,4,(u,v)=>bed(u,v,sample(u,v,step0,height),floor));
 
   // Share positions and normals across cells of every size.
   function vertex(x, z) {
@@ -20,20 +23,28 @@ export function createTerrain({ meta, height }, grid = layers) {
     if (vertices.has(id)) return vertices.get(id);
     const index = positions.length / 3;
     vertices.set(id, index);
-    positions.push(x, height(x, z), z);
-    normals.push(height(x - 20, z) - height(x + 20, z), 40,
-                 height(x, z - 20) - height(x, z + 20));
+    const near = deck && Math.abs(x)<=step0 && z>=-80 && z<=step0;
+    const read = f => near ? sample(x,z,step0,f) : f(x,z);
+    const y = read(height);
+    const lip=near && x>=-16 && x<=0 && z>=-8 && z<=12;
+    positions.push(x, lip ? verge(x,z,road(x,z),y,floor) : near ? bed(x,z,y,floor) : y, z);
+    normals.push(read((x,z)=>height(x-20,z)-height(x+20,z)),40,
+                 read((x,z)=>height(x,z-20)-height(x,z+20)));
     return index;
   }
 
   // Split any cell touching a finer band, including cells crossing 4 or 15 km.
   const cells = [];
   function visit(x, z, level) {
-    const { step } = grid[level];
+    const fine=level===-1;
+    const step=grid[level]?.step ?? (fine?4:1);
     const nearest = Math.hypot(Math.max(0, x, -x - step), Math.max(0, z, -z - step));
     if (nearest >= radius) return;
-    const inner = grid[level - 1];
-    if (inner && nearest < inner.radius) {
+    // Include the adjacent coarse cells to share the new boundary vertices.
+    const local = deck && level===0 && nearest<=Math.hypot(80,step);
+    const inner = local ? {step:4} : fine ? {step:1} : grid[level-1];
+    if (fine ? x>=-16 && x<0 && z>=-8 && z<12 :
+        local ? x>=-step && x<step && z>=-80 && z<step : nearest<inner?.radius) {
       for (let dz = 0; dz < step; dz += inner.step) {
         for (let dx = 0; dx < step; dx += inner.step) visit(x + dx, z + dz, level - 1);
       }
@@ -69,6 +80,13 @@ export function createTerrain({ meta, height }, grid = layers) {
     }
     if (border.length === 4) {
       indices.push(a, b, d, d, b, c);
+    } else if (divisions>4 || positions[c*3]-positions[a*3]===4) {
+      // Preserve the original diagonal across the four sides of the patch.
+      const pivot = border.indexOf(c)>2 ? d : b;
+      for (let i=0; i<border.length; i++) {
+        const u=border[i], v=border[(i+1)%border.length];
+        if (u!==pivot && v!==pivot) indices.push(pivot,u,v);
+      }
     } else {
       const center = vertex((positions[a * 3] + positions[c * 3]) / 2,
                             (positions[a * 3 + 2] + positions[c * 3 + 2]) / 2);
@@ -81,8 +99,15 @@ export function createTerrain({ meta, height }, grid = layers) {
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
   geometry.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
   geometry.setIndex(indices);
-  return new THREE.Mesh(geometry, groundMaterial(radius));
+  const terrain = new THREE.Mesh(geometry, groundMaterial(radius,deck));
+  if (deck) terrain.add(createRail(deck,road,terrain.material.uniforms,lighting));
+  return terrain;
 }
+
+const lighting = `float light = sunlight * max(0., dot(up, sunDirection));
+        vec3 tint = ambient + light * direct;
+        tint += vec3(0.42, 0.63, 1.0) * moonlight * max(0., dot(up, moonDirection));
+        if (overcast > 0.) tint = ambient * brightness + (tint - ambient) * (1. - overcast);`;
 
 // A repeatable, mipmapped grain keeps the nearest ground from looking flat.
 function grainTexture() {
@@ -102,12 +127,12 @@ function grainTexture() {
   return texture;
 }
 
-function groundMaterial(radius) {
+function groundMaterial(radius,deck) {
   return new THREE.ShaderMaterial({
     uniforms: {
       ...weatherUniforms(),
       radius: { value: radius }, grain: { value: grainTexture() },
-      useClouds: { value: false }, earth: { value: earthRadius }, cloudTop: { value: 0 },
+      amount: { value: 0 }, earth: { value: earthRadius }, cloudTop: { value: 0 },
       screen: { value: new THREE.Vector2() }, sea: { value: null },
       sunDirection: { value: new THREE.Vector3() }, sunlight: { value: 0 },
       moonDirection: { value: new THREE.Vector3() }, moonlight: { value: 0 },
@@ -115,7 +140,6 @@ function groundMaterial(radius) {
       airNear: { value: new THREE.Vector3() }, airFar: { value: new THREE.Vector3() },
     },
     vertexShader: `
-      uniform bool useClouds;
       uniform float earth;
       varying vec3 p;
       varying vec3 n;
@@ -123,7 +147,7 @@ function groundMaterial(radius) {
         p = position;
         n = normalize(normal);
         vec3 projected = position;
-        if (useClouds) projected.y -= dot(p.xz, p.xz) / (2. * earth);
+        projected.y -= dot(p.xz, p.xz) / (2. * earth);
         gl_Position = projectionMatrix * modelViewMatrix * vec4(projected, 1.);
       }
     `,
@@ -131,8 +155,7 @@ function groundMaterial(radius) {
       ${fogShader}
       ${cloudFogShader}
       uniform float earth, brightness;
-      uniform bool useClouds;
-      uniform float cloudTop;
+      uniform float cloudTop, amount;
       uniform sampler2D sea;
       uniform vec2 screen;
       uniform float radius;
@@ -156,10 +179,8 @@ function groundMaterial(radius) {
         vec3 forest = mix(vec3(0.105, 0.255, 0.135), vec3(0.026, 0.115, 0.099), pine);
         float rock = smoothstep(0.21, 0.48, 1. - up.y + 0.15 * (mottling - 0.5));
         vec3 base = mix(forest, vec3(0.27, 0.27, 0.245), rock);
-        float light = sunlight * max(0., dot(up, sunDirection));
-        vec3 tint = ambient + light * direct;
-        tint += vec3(0.42, 0.63, 1.0) * moonlight * max(0., dot(up, moonDirection));
-        if (overcast > 0.) tint = ambient * brightness + (tint - ambient) * (1. - overcast);
+        ${deck ? gravel : ''}
+        ${lighting}
         vec3 ground = base * tint * (0.43 + 1.14 * mottling + 0.35 * detail);
         float distanceKm = length(p.xz) * 0.001;
         float transmission = exp(-0.125 * distanceKm);
@@ -169,12 +190,12 @@ function groundMaterial(radius) {
         vec3 ray;
         if (fogDensity > 0.) {
           vec3 projected = p;
-          if (useClouds) projected.y -= dot(p.xz, p.xz) / (2. * earth);
+          projected.y -= dot(p.xz, p.xz) / (2. * earth);
           vec3 delta = projected - cameraPosition;
           ray = normalize(delta);
           gl_FragColor.rgb = applyFog(gl_FragColor.rgb, length(delta), ray);
         }
-        if (useClouds && p.y < cloudTop + 40.) {
+        if (amount > 0. && p.y < cloudTop + 40.) {
           // At the actual terrain fragment, p.y is still geodetic height.
           // Compare the integrated front of the cloud to this full-res depth.
           vec4 cloud = texture2D(sea, gl_FragCoord.xy / screen);
@@ -182,7 +203,7 @@ function groundMaterial(radius) {
           float cover = smoothstep(-5., 14., delta);
           vec3 seaColor = fogDensity > 0. ? foggedCloud(cloud, ray, cameraPosition.y - cloudTop, earth)
                                         : sRGBTransferEOTF(cloud).rgb;
-          gl_FragColor.rgb = mix(gl_FragColor.rgb, seaColor, cover);
+          gl_FragColor.rgb = mix(gl_FragColor.rgb, seaColor, cover * amount);
         }
         #include <colorspace_fragment>
         if (overcast > 0.) gl_FragColor.rgb += displayDither(gl_FragCoord.xy);

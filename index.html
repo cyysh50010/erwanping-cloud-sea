@@ -27,6 +27,7 @@
       <button role="menuitemradio" data-weather="fog" tabindex="-1">霧</button>
       <button role="menuitemradio" data-weather="rain" tabindex="-1">雨</button>
       <button role="menuitemradio" data-weather="storm" tabindex="-1">雷雨</button>
+      <button role="menuitemcheckbox" id="cloud-toggle" tabindex="-1">雲海 <span></span></button>
       <button role="menuitemcheckbox" id="flash-toggle" tabindex="-1">雷雨閃光 <span></span></button>
     </div>
     <button id="sound" aria-pressed="false">
@@ -37,8 +38,16 @@
       </svg>
       <span>開聲音</span>
     </button>
+    <button id="photo" aria-label="拍照">
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M4 6.5h3l2-3h6l2 3h3a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-10a2 2 0 0 1 2-2Z"/>
+        <circle cx="12" cy="13" r="4.2"/>
+      </svg>
+      <span>拍照</span>
+    </button>
   </div>
   <div id="sound-notice" role="status" hidden></div>
+  <div id="photo-notice" role="status" hidden>拍照失敗，請再試一次</div>
   <section class="timeline" aria-label="臺灣時間" hidden>
     <div class="time-header">
       <button id="prev-day" aria-label="前一天" title="前一天">

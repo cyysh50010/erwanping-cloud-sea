@@ -13,7 +13,7 @@ function quad(uniforms, fragmentShader, transparent) {
   return mesh;
 }
 
-export function createClouds(scene, terrain, eye, options, method) {
+export function createClouds(scene, terrain, eye, method) {
   const side = 128;
   const noise = new THREE.Data3DTexture(noiseBytes(side), side, side, side);
   noise.format = THREE.RedFormat;
@@ -24,7 +24,7 @@ export function createClouds(scene, terrain, eye, options, method) {
   const target = new THREE.WebGLRenderTarget(1, 1, { depthBuffer: false });
   const ground = terrain.material.uniforms;
   const uniforms = {
-    sea: ground.sea, screen: ground.screen, earth: ground.earth,
+    sea: ground.sea, screen: ground.screen, earth: ground.earth, amount: ground.amount,
     flash: ground.flash,
     overcast: ground.overcast, fogDensity: ground.fogDensity, fogColor: ground.fogColor,
     overhead: ground.overhead, grain: ground.grain,
@@ -42,10 +42,17 @@ export function createClouds(scene, terrain, eye, options, method) {
   rim.renderOrder = 3;
   scene.add(rim);
 
-  let lastSun;
-  return (renderer, camera, motion, sun, moon, top = options.top) => {
-    rim.visible = ground.useClouds.value = options.enabled;
-    if (!options.enabled) return;
+  let lastSun, first = true;
+  return (renderer, camera, motion, sun, moon, { top, amount }) => {
+    ground.amount.value = amount;
+    rim.visible = amount > 0;
+    if (first && !amount) {
+      renderer.initTexture(noise);
+      renderer.compile(pass, camera);
+      renderer.compile(scene, camera);
+    }
+    first = false;
+    if (!amount) return;
     // Both ephemerides are refreshed together. Camera motion and cloud drift
     // alone need neither new astronomy readings nor new palette allocations.
     if (lastSun !== sun) {

@@ -78,15 +78,31 @@ export class View {
   }
 }
 
-export function attachControls(canvas, view, invalidate) {
+export function attachControls(canvas, view, invalidate, viewport = window.visualViewport) {
   const pointers = new Map();
+  let enlarged = false;
+  function pageZoom() {
+    enlarged = viewport.scale > 1.01;
+    canvas.style.touchAction = enlarged ? 'auto' : '';
+    if (enlarged) {
+      for (const id of pointers.keys()) {
+        if (canvas.hasPointerCapture(id)) canvas.releasePointerCapture(id);
+      }
+      pointers.clear();
+      view.stop();
+    }
+  }
+  if (viewport) {
+    pageZoom();
+    viewport.addEventListener('resize', () => { pageZoom(); invalidate(); });
+  }
   let lastMove = 0;
   function separation() {
     const [a, b] = pointers.values();
     return Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
   }
   canvas.addEventListener('pointerdown', event => {
-    if (event.button !== 0 || pointers.size >= 2) return;
+    if (enlarged || event.button !== 0 || pointers.size >= 2) return;
     canvas.setPointerCapture(event.pointerId);
     pointers.set(event.pointerId, event);
     lastMove = event.timeStamp;
@@ -117,6 +133,7 @@ export function attachControls(canvas, view, invalidate) {
   canvas.addEventListener('pointercancel', release);
   canvas.addEventListener('lostpointercapture', release);
   canvas.addEventListener('wheel', event => {
+    if (enlarged) return;
     event.preventDefault();
     const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? canvas.clientHeight : 1;
     view.zoom(Math.exp(-event.deltaY * unit * 0.0015));

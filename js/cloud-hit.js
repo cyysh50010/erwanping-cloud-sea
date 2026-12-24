@@ -20,7 +20,7 @@ export function cloudHit(field, eye, bearing, pitch, top, enabled) {
   for (let r = 10; r <= limit; r += 10) {
     const distance = r / horizontal;
     const ground = field.height(eye.x + distance * d.x, eye.z + distance * d.z);
-    const drop = enabled ? r * r / (2 * earthRadius) : 0;
+    const drop = r * r / (2 * earthRadius);
     if (ground - drop >= eye.y + distance * d.y) return { kind: '地形', distance };
   }
   return Number.isFinite(cloud) ? { kind: '雲海', distance: cloud } : { kind: '天空', distance: null };
