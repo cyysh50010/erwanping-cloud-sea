@@ -116,14 +116,14 @@ export const horizonFragment = `
   ${cloudFogShader}
   uniform sampler2D sea;
   uniform vec2 screen;
-  uniform float earth, gap;
+  uniform float earth, gap, amount;
   varying vec3 ray;
   void main() {
     float dip = -normalize(ray).y - sqrt(2. * gap / earth);
     float width = max(fwidth(dip), .00001);
     if (dip < -width) discard;
     vec4 cloud = texture2D(sea, gl_FragCoord.xy / screen);
-    gl_FragColor = sRGBTransferEOTF(vec4(cloud.rgb, smoothstep(-width, width, dip)));
+    gl_FragColor = sRGBTransferEOTF(vec4(cloud.rgb, smoothstep(-width, width, dip) * amount));
     if (fogDensity > 0.) gl_FragColor.rgb = foggedCloud(cloud, normalize(ray), gap, earth);
     #include <colorspace_fragment>
     if (overcast > 0.) gl_FragColor.rgb += displayDither(gl_FragCoord.xy);

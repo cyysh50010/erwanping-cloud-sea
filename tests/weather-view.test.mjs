@@ -19,12 +19,12 @@ test('visibility displays a finite distance only below 100,000 metres', () => {
 test('static weather dither is applied once to final display RGB, never to the height buffer', () => {
   const terrain = createTerrain({ meta: { radius: 40 }, height: () => 1850 }, [{ radius: 40, step: 40 }]);
   const scene = new THREE.Scene();
-  const draw = createClouds(scene, terrain, { y: 1996 }, { enabled: true, top: 1800 });
+  const draw = createClouds(scene, terrain, { y: 1996 });
   draw({
     getDrawingBufferSize(out) { return out.set(900, 600); },
     setRenderTarget() {},
     render(pass) { assert.doesNotMatch(pass.children[0].material.fragmentShader, /displayDither\(gl_FragCoord/); },
-  }, null, cloudMotion(10), { altitude: 43, azimuth: 180 }, { altitude: -10, fraction: 0 });
+  }, null, cloudMotion(10), { altitude: 43, azimuth: 180 }, { altitude: -10, fraction: 0 }, { top: 1800, amount: 1 });
   for (const mesh of [terrain, createSun(terrain).sky, scene.children[0]]) {
     const shader = mesh.material.fragmentShader;
     assert.equal(shader.match(/displayDither\(gl_FragCoord\.xy\)/g)?.length, 1);
@@ -37,8 +37,8 @@ for (const method of ['體積雲', '單層雲面']) {
     const terrain = createTerrain({ meta: { radius: 40 }, height: () => 1850 }, [{ radius: 40, step: 40 }]);
     const ground = terrain.material.uniforms;
     const sky = createSun(terrain).sky.material.uniforms;
-    const eye = { y: 1996.35 }, options = { top: 1800, enabled: true };
-    const draw = createClouds(new THREE.Scene(), terrain, eye, options, method);
+    const eye = { y: 1996.35 }, options = { top: 1800 };
+    const draw = createClouds(new THREE.Scene(), terrain, eye, method);
     const sun = { altitude: 43, azimuth: 180 }, moon = { altitude: -10, fraction: 0 };
     let sea;
     const renderer = {
@@ -52,7 +52,7 @@ for (const method of ['體積雲', '單層雲面']) {
     for (let frame = 1; frame <= 600; ++frame) {
       const air = weather.read(frame * 1000 / 60, options.top);
       updateWeather(ground, air, sun, moon);
-      draw(renderer, null, cloudMotion(10), sun, moon, air.top);
+      draw(renderer, null, cloudMotion(10), sun, moon, air);
       for (const key of ['overcast', 'fogDensity', 'fogColor', 'overhead', 'grain']) {
         assert.ok(sky[key] === ground[key] && sea[key] === ground[key], key);
       }

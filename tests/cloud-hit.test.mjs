@@ -7,6 +7,11 @@ import { cloudHit } from '../site/js/cloud-hit.js';
 
 const eye = eyePosition(field, viewpoint);
 
+test('switching clouds off keeps the same curvature at the horizon', () => {
+  const low = { meta: { radius: 20000 }, height: (x,z) => Math.abs(z)>19000 ? eye.y+5 : 0 };
+  for (const enabled of [true, false]) assert.equal(cloudHit(low, eye, 0, 0, 1800, enabled).kind, '天空');
+});
+
 test('a near slope still wins when the mean cloud surface is less than 150 m away', () => {
   const hit = cloudHit(field, eye, 90, -35, 1920, true);
   assert.equal(hit.kind, '地形');

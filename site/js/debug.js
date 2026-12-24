@@ -42,12 +42,12 @@ function cloudPanel(panel, options, field, eye, view, method, invalidate) {
   const section = document.createElement('section');
   section.className = 'cloud-info';
   section.innerHTML = `
-    <div class="body-jump"><span>雲海</span><button id="clouds" aria-label="雲海"></button></div>
     <label class="body-jump">設定的雲頂
       <input id="cloudtop" type="number" min="1200" max="1920" step="1" inputmode="numeric"> 公尺
     </label>
     <dl>
       <dt>整頁縮放</dt><dd id="page-scale"></dd>
+      <dt>雲量</dt><dd id="cover"></dd>
       <dt>天氣</dt><dd id="weather-state"></dd>
       <dt>能見度</dt><dd id="visibility"></dd>
       <dt>目前雲頂</dt><dd id="current-top"></dd>
@@ -72,28 +72,18 @@ function cloudPanel(panel, options, field, eye, view, method, invalidate) {
       <dt>雲紋累計位移</dt><dd id="cloud-distance"></dd>
     </dl>`;
   panel.querySelector('.angles').after(section);
-  const button = section.querySelector('button');
+  const cover = section.querySelector('#cover');
   const height = section.querySelector('input');
   const hit = section.querySelector('#hit');
   const rate = section.querySelector('#cloud-rate');
   const seconds = section.querySelector('#cloud-time');
   const distance = section.querySelector('#cloud-distance');
-  function sync() {
-    button.setAttribute('aria-pressed', String(options.enabled));
-    button.textContent = options.enabled ? '開' : '關';
-    height.value = options.top;
-  }
-  sync();
-  button.addEventListener('click', () => {
-    options.enabled = !options.enabled;
-    sync();
-    invalidate();
-  });
+  height.value = options.top;
   function update(commit) {
     // Let the user finish typing a four-digit height before clamping the field.
     if (!commit && height.value.length < 4) return;
     options.top = clampTop(height.value);
-    if (commit) sync();
+    if (commit) height.value = options.top;
     invalidate();
   }
   height.addEventListener('input', () => update(false));
@@ -119,9 +109,12 @@ function cloudPanel(panel, options, field, eye, view, method, invalidate) {
       rate.textContent = motion.rate + ' 倍';
       lastRate = motion.rate;
     }
-    const key = [view.bearing, view.pitch, air.top, options.enabled].join('/');
+    const enabled = air.amount >= .5;
+    const label = Math.floor(air.amount * 100) + '%';
+    if (cover.textContent !== label) cover.textContent = label;
+    const key = [view.bearing, view.pitch, air.top, enabled].join('/');
     if (key !== lastRay) {
-      const result = cloudHit(field, eye, view.bearing, view.pitch, air.top, options.enabled);
+      const result = cloudHit(field, eye, view.bearing, view.pitch, air.top, enabled);
       hit.textContent = result.kind + (result.distance === null ? '' :
         ' ' + (Math.round(result.distance / 10) * 10).toLocaleString('en-US') + ' 公尺');
       lastRay = key;

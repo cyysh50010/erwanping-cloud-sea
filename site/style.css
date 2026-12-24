@@ -159,7 +159,7 @@ canvas:active {
 }
 #weather-menu [aria-checked="true"] { color: #8ce4cf; }
 #weather-menu [data-weather][aria-checked="true"]::after { content: '✓'; }
-#flash-toggle span { font-weight: bold; }
+#weather-menu span { font-weight: bold; }
 #weather-menu button:hover, #weather:hover, #sound:hover { background: #284858; }
 .weather button:focus-visible { outline: 2px solid #fbd296; }
 @media (max-width: 1100px) {
@@ -380,8 +380,8 @@ canvas:active {
   border-bottom: 1px solid #badfed35;
 }
 
-#galaxy, #clouds { min-width: 54px; }
-#galaxy[aria-pressed="false"], #clouds[aria-pressed="false"] { background: #b8ced9; }
+#galaxy { min-width: 54px; }
+#galaxy[aria-pressed="false"] { background: #b8ced9; }
 #cloudtop { max-width: 78px; text-align: right; }
 .cloud-info { border-bottom: 1px solid #badfed35; }
 .cloud-info dl { margin: 8px 0; }

@@ -1,23 +1,24 @@
 export const weatherNames = { clear: '晴', fog: '霧', rain: '雨', storm: '雷雨' };
 
-export function createWeatherMenu(initial, select, invalidate) {
+export function createWeatherMenu(initial, select, invalidate, visible, switchClouds) {
   const container = document.querySelector('.weather');
   const toggle = container.querySelector('#weather');
   const menu = container.querySelector('#weather-menu');
   const items = [...menu.querySelectorAll('button')];
   const flash = menu.querySelector('#flash-toggle');
   let enabled = !matchMedia('(prefers-reduced-motion: reduce)').matches;
-  function markFlash() {
-    flash.setAttribute('aria-checked', String(enabled));
-    flash.querySelector('span').textContent = enabled ? '開' : '關';
+  function check(item, on) {
+    item.setAttribute('aria-checked', String(on));
+    item.querySelector('span').textContent = on ? '開' : '關';
   }
-  markFlash();
+  check(flash, enabled);
+  check(menu.querySelector('#cloud-toggle'), visible);
   function mark(name) {
     toggle.dataset.weather = name;
     toggle.querySelector('span').textContent = weatherNames[name];
     toggle.setAttribute('aria-label', '天氣，' + weatherNames[name]);
     for (const item of items) {
-      if (item !== flash) item.setAttribute('aria-checked', String(item.dataset.weather === name));
+      if (item.dataset.weather) item.setAttribute('aria-checked', String(item.dataset.weather === name));
     }
   }
   function open(show) {
@@ -28,9 +29,8 @@ export function createWeatherMenu(initial, select, invalidate) {
   mark(initial);
   toggle.addEventListener('click', () => open(menu.hidden));
   for (const item of items) item.addEventListener('click', () => {
-    if (item === flash) {
-      enabled = !enabled;
-      markFlash();
+    if (!item.dataset.weather) {
+      check(item, item === flash ? enabled = !enabled : switchClouds(performance.now()));
       invalidate();
     } else {
       const name = item.dataset.weather;
@@ -64,9 +64,9 @@ export function createWeatherMenu(initial, select, invalidate) {
     const panel = timeline.getBoundingClientRect();
     const lift = panel.right + 12 > container.getBoundingClientRect().left;
     container.style.bottom = lift ? (innerHeight - panel.top + 10) + 'px' : '';
-    // Open beside the controls if five rows cannot fit above them.
+    // Six rows, padding, border and gap.
     const { top, left } = container.getBoundingClientRect();
-    menu.classList.toggle('beside', top < 248 && left >= 178);
+    menu.classList.toggle('beside', top < 292 && left >= 178);
   };
   const observer = new ResizeObserver(place);
   observer.observe(timeline);

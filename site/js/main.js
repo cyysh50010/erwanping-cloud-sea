@@ -57,11 +57,10 @@ async function start() {
   const eye = eyePosition(field, viewpoint);
   const clouds = cloudOptions(params);
   const debugEnabled = params.get('debug') === '1';
-  const drawClouds = clouds.enabled || debugEnabled
-    ? createClouds(scene, terrain, eye, clouds, quality.clouds) : null;
+  const drawClouds = createClouds(scene, terrain, eye, quality.clouds);
   const cloudClock = createCloudClock(fixedCloudTime(params));
   const initial = initialWeather(params.get('weather'));
-  const weather = createWeather(initial);
+  const weather = createWeather(initial, clouds.enabled);
   const rain = createRain(quality.scale, params);
   rain.mesh.material.uniforms.fogColor = terrain.material.uniforms.fogColor;
   scene.add(rain.mesh);
@@ -76,7 +75,7 @@ async function start() {
     }
     weather.select(name, now, clouds.top);
     invalidate();
-  }, invalidate);
+  }, invalidate, clouds.enabled, weather.toggle);
   const credit = document.querySelector('.galaxy-credit');
   const { showGalaxy, galaxyStrength } = sun.sky.material.uniforms;
   const clock = createClock(params.get('t'));
@@ -181,7 +180,7 @@ async function start() {
     if (credit.hidden !== hideCredit) credit.hidden = hideCredit;
     const motion = cloudClock(realTime, clock.state);
     const drops = rain.update(realTime, air.rain);
-    if (drawClouds) drawClouds(renderer, camera, motion, sunPosition, nightPosition.moon, air.top);
+    drawClouds(renderer, camera, motion, sunPosition, nightPosition.moon, air);
     renderer.render(scene, camera);
     if (firstFrame) {
       firstFrame = false;
@@ -192,7 +191,7 @@ async function start() {
     // invalidates it. Camera inertia and real-time weather still animate.
     const running = motion.rate !== 0 || clock.state !== '停住';
     if (gliding || clock.state === '縮時' || air.progress < 1 || drops > 0 || air.thunder ||
-        (running && (debug || clouds.enabled))) {
+        air.fading || (running && (debug || air.amount))) {
       pending = true;
       requestAnimationFrame(draw);
     }
@@ -208,8 +207,8 @@ async function start() {
   }
 
   // Wake the static non-debug view too, without rendering at 60 fps while idle.
-  if (!debug && !drawClouds) setInterval(() => {
-    if (clock.state === '現在') invalidate();
+  if (!debug) setInterval(() => {
+    if (clock.state === '現在' && !terrain.material.uniforms.amount.value) invalidate();
   }, 1000);
   window.addEventListener('resize', resize);
   resize();
