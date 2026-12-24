@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { photoSize, takePhoto } from '../site/js/photo.js';
+import { photoSize, setupPhoto, takePhoto } from '../site/js/photo.js';
 
 test('photo uses display pixels and scales complete star sprites after the two-pixel minimum', () => {
   for (const [w,h,ratio,screen,x,y] of [
@@ -14,6 +14,50 @@ test('photo uses display pixels and scales complete star sprites after the two-p
       const diameter = Math.max(2,d);
       assert.ok(Math.abs(diameter*scale/width - diameter/screen) < 1e-12);
     }
+  }
+});
+
+test('a stopped scene is repainted at screen resolution in the same click, even if copying fails', async () => {
+  const events = [], stars = { value: 1 }, button = {}, notice = {};
+  const canvas = { clientWidth: 393, clientHeight: 852, width: 294, height: 639 };
+  const renderer = {
+    domElement: canvas, getPixelRatio: () => .75,
+    setDrawingBufferSize(w,h,dpr) {
+      canvas.width = Math.floor(w*dpr);
+      canvas.height = Math.floor(h*dpr);
+    },
+  };
+  let fail;
+  const ctx = {
+    drawImage(source) {
+      assert.equal(source,canvas);
+      events.push('copy');
+      if (fail) throw Error('copy failed');
+    },
+  };
+  const previous = [globalThis.document, globalThis.devicePixelRatio];
+  globalThis.devicePixelRatio = 3;
+  globalThis.document = {
+    querySelector: selector => selector === '#photo' ? button : notice,
+    createElement: () => ({
+      getContext: () => ctx,
+      toBlob(cb) { events.push('encode'); cb(null); },
+    }),
+  };
+  try {
+    const paint = () => events.push([canvas.width,canvas.height,stars.value]);
+    setupPhoto(renderer, stars, paint, () => '2026-12-21 17:00:00', {hidden:true});
+    for (fail of [false,true]) {
+      events.length = 0;
+      const done = button.onclick();
+      const expected = [[1179,2556,1179/294], 'copy', [294,639,1]];
+      if (!fail) expected.push('encode');
+      assert.deepEqual(events,expected);
+      await done;
+      assert.equal(button.disabled,false);
+    }
+  } finally {
+    [globalThis.document,globalThis.devicePixelRatio] = previous;
   }
 });
 
