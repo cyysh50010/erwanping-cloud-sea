@@ -41,7 +41,7 @@ export function createWeatherMenu(initial, select, invalidate, visible, switchCl
     toggle.focus();
   });
   container.addEventListener('keydown', event => {
-    if (event.target.id === 'sound') return;
+    if (event.target !== toggle && !menu.contains(event.target)) return;
     if (event.key === 'Escape') {
       open(false);
       toggle.focus();
@@ -53,10 +53,10 @@ export function createWeatherMenu(initial, select, invalidate, visible, switchCl
     event.preventDefault();
   });
   document.addEventListener('pointerdown', event => {
-    if (!menu.hidden && !container.contains(event.target)) open(false);
+    if (!menu.hidden && !toggle.contains(event.target) && !menu.contains(event.target)) open(false);
   });
   container.addEventListener('focusout', event => {
-    if (!container.contains(event.relatedTarget) || event.relatedTarget.id === 'sound') open(false);
+    if (event.relatedTarget !== toggle && !menu.contains(event.relatedTarget)) open(false);
   });
 
   const timeline = document.querySelector('.timeline');

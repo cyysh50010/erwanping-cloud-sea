@@ -20,6 +20,7 @@ import { updateWeather } from './weather-colors.js';
 import { createWeatherMenu } from './weather-ui.js';
 import { createRain } from './rain.js';
 import { createSound } from './sound.js';
+import { setupPhoto } from './photo.js';
 import { createStorm, flashLevel } from './lightning.js';
 
 async function load(path) {
@@ -134,7 +135,13 @@ async function start() {
       flash[2] = level;
     }
   }
-  let sunPosition, nightPosition, lastSecond, lastState;
+  let sunPosition, nightPosition, lastSecond, lastState, motion, air;
+  // Reuse the displayed frame for photos without advancing any clocks.
+  function paint() {
+    drawClouds(renderer, camera, motion, sunPosition, nightPosition.moon, air);
+    renderer.render(scene, camera);
+  }
+  setupPhoto(renderer, night.points.material.uniforms.photoScale, paint, () => sunPosition.time, credit);
   let firstFrame = true;
   let pending = false;
   let previous = 0;
@@ -170,7 +177,7 @@ async function start() {
     camera.lookAt(eye.x + d.x, eye.y + d.y, eye.z + d.z);
     // Weather advances on every rendered frame, independent of the ephemeris cache.
     const realTime = performance.now();
-    const air = weather.read(realTime, clouds.top);
+    air = weather.read(realTime, clouds.top);
     sound.update(sunPosition.altitude, air);
     updateStorm(realTime, air);
     updateWeather(terrain.material.uniforms, air, sunPosition, nightPosition.moon);
@@ -178,10 +185,9 @@ async function start() {
     sun.mesh.material.visible = night.disk.material.visible = night.points.material.visible = !obscured;
     const hideCredit = obscured || !showGalaxy.value || galaxyStrength.value <= 0;
     if (credit.hidden !== hideCredit) credit.hidden = hideCredit;
-    const motion = cloudClock(realTime, clock.state);
+    motion = cloudClock(realTime, clock.state);
     const drops = rain.update(realTime, air.rain);
-    drawClouds(renderer, camera, motion, sunPosition, nightPosition.moon, air);
-    renderer.render(scene, camera);
+    paint();
     if (firstFrame) {
       firstFrame = false;
       requestAnimationFrame(() => revealScene(metadata));

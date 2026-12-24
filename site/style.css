@@ -88,8 +88,8 @@ canvas:active {
 #sound[aria-pressed="false"] .playing,
 #sound[aria-pressed="true"] .quiet { display: none; }
 #sound[aria-pressed="true"] { color: #8ce4cf; }
-#sound:disabled { cursor: progress; }
-#sound-notice {
+.weather button:disabled { cursor: progress; }
+#sound-notice, #photo-notice {
   position: fixed;
   z-index: 3;
   top: calc(max(14px, env(safe-area-inset-top)) + 56px);
@@ -126,7 +126,7 @@ canvas:active {
   stroke-linejoin: round;
   stroke-width: 1.65;
 }
-.weather svg:last-child { width: 14px; }
+#weather svg:last-child { width: 14px; }
 #weather:not([data-weather="clear"]) .clear-icon,
 #weather:not([data-weather="fog"]) .fog-icon,
 #weather:not([data-weather="storm"]) .storm-icon,
@@ -160,7 +160,7 @@ canvas:active {
 #weather-menu [aria-checked="true"] { color: #8ce4cf; }
 #weather-menu [data-weather][aria-checked="true"]::after { content: '✓'; }
 #weather-menu span { font-weight: bold; }
-#weather-menu button:hover, #weather:hover, #sound:hover { background: #284858; }
+.weather button:hover { background: #284858; }
 .weather button:focus-visible { outline: 2px solid #fbd296; }
 @media (max-width: 1100px) {
   .weather { right: max(12px, env(safe-area-inset-right)); }
@@ -609,4 +609,14 @@ canvas:active {
   .calendar svg { display: none; }
   .calendar { font-size: 14px; }
   .time-header > button { min-width: 30px; padding: 0 4px; }
+}
+
+@media (max-width: 355px), (max-height: 475px) {
+  #photo span { display: none; }
+}
+@media (min-width: 650px) and (max-width: 940px) and (max-height: 475px) {
+  .timeline { left: 12px; transform: none; }
+  .timeline:not(.folded) { width: 340px; }
+  .galaxy-credit { right: 302px; }
+  #weather-menu { left: -16px; }
 }

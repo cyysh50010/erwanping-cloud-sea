@@ -55,10 +55,10 @@ function pointCloud(capacity, scale, overcast) {
   geometry.setAttribute('appearance', appearance);
   const points = new THREE.Points(geometry, new THREE.ShaderMaterial({
     transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
-    uniforms: { scale: { value: scale }, overcast },
+    uniforms: { scale: { value: scale }, photoScale: { value: 1 }, overcast },
     vertexShader: `
       attribute vec3 appearance;
-      uniform float scale;
+      uniform float scale, photoScale;
       varying vec3 tint;
       varying float strength, diameter;
       void main() {
@@ -68,7 +68,7 @@ function pointCloud(capacity, scale, overcast) {
         float bright = clamp((6.5 - appearance.x) / 8., 0., 1.2);
         float zoom = sqrt(projectionMatrix[1][1] / 1.732);
         diameter = max(2., (2.2 + 8. * bright * bright) * scale * zoom);
-        gl_PointSize = diameter;
+        gl_PointSize = diameter * photoScale;
         float warmth = smoothstep(-0.25, 1.7, appearance.y);
         tint = mix(vec3(.80, .89, 1.), vec3(1., .71, .47), warmth);
         strength = (.17 + .41 * bright + .49 * pow(bright, 4.)) * appearance.z;
