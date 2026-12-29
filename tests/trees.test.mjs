@@ -129,6 +129,26 @@ function atlas(height, fail=false) {
 
 test('atlas disposes temporary GPU resources even on interruption',()=>atlas(512,true));
 
+test('the north track end keeps the woodland floor as the grass fades',()=>{
+  // At az=27, alt=2, fov=15 the exposed ground is about 60 m away,
+  // 16 m outside the track bed. Both colour transitions overlap there.
+  for (const name of ['high','low']) {
+    const q=selectQuality(name);
+    for (const query of ['','debug=1&trees=0','debug=1&rail=0']) {
+      const params=new URLSearchParams(query), deck=deckFor(params,q);
+      const terrain=createTerrain(field,q.grid,deck,treesEnabled(params,deck));
+      const shader=terrain.material.fragmentShader;
+      const legacy=/base\s*=\s*mix\(forest,\s*base,/;
+      assert.equal(legacy.test(shader),query==='debug=1&trees=0',name+' '+query);
+      if (!query) {
+        const woodland=shader.indexOf('vec3(.05,.08,.034)');
+        const grass=shader.indexOf('smoothstep(30.,70.,length(q))');
+        assert.ok(woodland>=0 && grass>woodland && shader.indexOf('base=mix(base,gravel')>grass);
+      }
+    }
+  }
+});
+
 test('debug can suppress planting and both grass colours independently of the rail',()=>{
   const q=selectQuality('high');
   for (const [query,enabled,rail] of [['',true,true],['trees=0',true,true],['debug=0&trees=0',true,true],
