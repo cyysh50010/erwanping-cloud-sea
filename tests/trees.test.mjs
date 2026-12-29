@@ -101,7 +101,18 @@ function atlas(height, fail=false) {
   };
   if (fail) assert.throws(()=>bakeTrees(renderer,height),/interrupted/);
   else {
-    const maps=bakeTrees(renderer,height);
+    const bounds=[];
+    const maps=bakeTrees(renderer,height,bounds);
+    assert.equal(bounds.length,8);
+    let cropped=0;
+    shapes.forEach(({left,right,top},i)=>{
+      const {x,y,z}=bounds[i];
+      assert.ok(x<=left && y>=right && z>=top,'unclipped silhouette '+i);
+      const full=i>5?.5:1;
+      assert.ok(x>=-.25 && y<=.25 && z<=full);
+      cropped+=(y-x)*z;
+    });
+    assert.ok(cropped<3.5,'omit empty borders');
     assert.equal(shapes.length,8);
     assert.equal(copies.length,16);
     for (const map of maps) {
@@ -237,6 +248,8 @@ test('trees and ground use identical fog distance, cloud cover and weather param
   assert.ok(fragment.includes('projected.y-=dot(p.xz,p.xz)'));
   assert.ok(fragment.includes('cloudTop+80.*(cloud.a-.5)-p.y'));
   assert.equal(fragment,atmosphere(terrain.material.fragmentShader));
+  assert.equal(uniforms.bounds.value.length,8);
+  assert.match(mesh.material.vertexShader,/bounds\[int\(tile\)\]/);
   assert.ok(mesh.material.depthTest && mesh.material.depthWrite && mesh.material.alphaToCoverage);
   assert.equal(mesh.material.blendSrcAlpha,ZeroFactor);
   assert.equal(mesh.material.blendDstAlpha,OneFactor);

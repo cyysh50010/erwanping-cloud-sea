@@ -125,7 +125,7 @@ function shrub(r) {
 
 // Paint the trees once. The camera only turns, so each tree is always seen
 // from the same side and one flat, lit card per tree is indistinguishable.
-export function bakeTrees(renderer, height) {
+export function bakeTrees(renderer, height, bounds=[]) {
   const material = new THREE.ShaderMaterial({
     side: THREE.DoubleSide, uniforms: { normals: { value: false } },
     vertexShader: `
@@ -152,6 +152,11 @@ export function bakeTrees(renderer, height) {
         make(random(i*97+5));
         for (const name in out) geometry.setAttribute(name,new THREE.Float32BufferAttribute(out[name],3));
         out=null;
+        // Match the UV inset and leave space for filtered edges at lower resolutions.
+        geometry.computeBoundingBox();
+        const {min,max}=geometry.boundingBox;
+        bounds.push(new THREE.Vector3(Math.max(-.25,min.x/.97-.01),Math.min(.25,max.x/.97+.01),
+          Math.min(i>5?.5:1,max.y+.01)));
         const scene=new THREE.Scene(), mesh=new THREE.Mesh(geometry,material);
         mesh.frustumCulled=false;
         scene.add(mesh);

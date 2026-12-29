@@ -146,7 +146,7 @@ export function plantTrees(height, eyeY, step) {
 export function createTrees(renderer, field, eye, quality, uniforms) {
   const step=quality.grid[0].step;
   const { visible }=plantTrees(field.height,eye.y,step);
-  const maps=bakeTrees(renderer,quality.scale<1?512:1024);
+  const bounds=[], maps=bakeTrees(renderer,quality.scale<1?512:1024,bounds);
   const n=visible.length, place=new Float32Array(n*4), look=new Float32Array(n*4);
   visible.forEach((t,i) => {
     place.set([t.x,t.y,t.z,t.h],i*4);
@@ -159,25 +159,28 @@ export function createTrees(renderer, field, eye, quality, uniforms) {
   geometry.setAttribute('look',new THREE.InstancedBufferAttribute(look,4));
   geometry.instanceCount=n;
   const material=new THREE.ShaderMaterial({
-    uniforms:{ ...uniforms, paint:{value:maps[0]}, shape:{value:maps[1]} },
+    uniforms:{ ...uniforms, bounds:{value:bounds}, paint:{value:maps[0]}, shape:{value:maps[1]} },
     alphaToCoverage:true, side:THREE.DoubleSide,
     // Keep the canvas opaque where only some samples are covered.
     blending:THREE.CustomBlending, blendSrc:THREE.OneFactor, blendDst:THREE.ZeroFactor,
     blendSrcAlpha:THREE.ZeroFactor, blendDstAlpha:THREE.OneFactor,
     vertexShader:`
       attribute vec4 place, look;
+      uniform vec3 bounds[8];
       varying vec3 p, across, toward;
       varying vec2 at;
       varying vec3 tone;
       void main() {
-        float tile=look.x, high=tile>5.5?.5:1.;
+        float tile=look.x;
+        vec3 box=bounds[int(tile)];
+        vec2 local=vec2(position.x<0.?box.x:box.y,position.y*box.z);
         toward=vec3(cameraPosition.x-place.x,0.,cameraPosition.z-place.z);
         toward=normalize(toward);
         across=vec3(toward.z,0.,-toward.x)*sign(look.y);
-        vec2 q=vec2(position.x*.25*abs(look.y),position.y*high)*place.w;
+        vec2 q=local*vec2(abs(look.y),1.)*place.w;
         p=place.xyz+across*q.x;
         p.y+=q.y;
-        at=vec2((mod(tile,4.)+.5+position.x*.485)*.25,(floor(tile/4.)+.002+position.y*high*.96)*.5);
+        at=vec2((mod(tile,4.)+.5+local.x*1.94)*.25,(floor(tile/4.)+.002+local.y*.96)*.5);
         tone=look.z*mix(vec3(.88,1.,.98),vec3(1.2,1.03,.82),look.w);
         vec3 projected=p;
         projected.y-=dot(p.xz,p.xz)/(2.*${earthRadius}.);
