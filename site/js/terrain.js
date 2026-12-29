@@ -188,7 +188,14 @@ function groundMaterial(radius,deck,trees) {
         vec3 haze = mix(airNear, airFar, smoothstep(0.0, 19.0, distanceKm));
         vec3 air = sRGBTransferEOTF(vec4(haze, 1.)).rgb;
         gl_FragColor = vec4(mix(air, ground, transmission), 1.);
-        vec3 ray;
+        ${atmosphere}
+      }
+    `,
+  });
+}
+
+// Fog and cloud cover must agree at every silhouette.
+export const atmosphere=`vec3 ray;
         if (fogDensity > 0.) {
           vec3 projected = p;
           projected.y -= dot(p.xz, p.xz) / (2. * earth);
@@ -207,8 +214,4 @@ function groundMaterial(radius,deck,trees) {
           gl_FragColor.rgb = mix(gl_FragColor.rgb, seaColor, cover * amount);
         }
         #include <colorspace_fragment>
-        if (overcast > 0.) gl_FragColor.rgb += displayDither(gl_FragCoord.xy);
-      }
-    `,
-  });
-}
+        if (overcast > 0.) gl_FragColor.rgb += displayDither(gl_FragCoord.xy);`;

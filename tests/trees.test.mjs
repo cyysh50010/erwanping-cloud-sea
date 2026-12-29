@@ -1,13 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Matrix4 } from '../site/vendor/three/three.module.js';
+import { Matrix4, ZeroFactor, OneFactor } from '../site/vendor/three/three.module.js';
 import { field } from './terrain-fixture.mjs';
 import { createTerrain } from '../site/js/terrain.js';
 import { deckFor } from '../site/js/rail.js';
 import { selectQuality } from '../site/js/quality.js';
 import { viewpoint, earthRadius } from '../site/js/config.js';
 import { eyePosition } from '../site/js/geo.js';
-import { plantTrees, treesEnabled } from '../site/js/trees.js';
+import { createTrees, plantTrees, treesEnabled } from '../site/js/trees.js';
 import { bakeTrees } from '../site/js/tree-atlas.js';
 
 const eye = eyePosition(field, viewpoint).y, rad = Math.PI / 180;
@@ -218,4 +218,26 @@ test('painted treetops match all 24 sectors and stay below the far edge of the t
     for (const heights of results) assert.ok(Math.abs(heights[i]-expected)<=4,'sector '+15*i);
     assert.ok(Math.abs(results[0][i]-results[1][i])<=3,'quality difference at '+15*i);
   });
+});
+
+test('trees and ground use identical fog distance, cloud cover and weather parameters',()=>{
+  const q=selectQuality('low'), terrain=runs[1].terrain;
+  const ground=terrain.material.uniforms;
+  const renderer={getRenderTarget:()=>null,getClearAlpha:()=>1,setClearAlpha(){},
+    setRenderTarget(){},render(){},copyTextureToTexture(){}};
+  const mesh=createTrees(renderer,field,{y:eye},q,ground);
+  const uniforms=mesh.material.uniforms;
+  for (const key of ['sunlight','sunDirection','ambient','direct','moonlight','moonDirection','overcast',
+      'brightness','flash','fogDensity','fogColor','overhead','sea','amount','cloudTop','earth','screen']) {
+    assert.ok(ground[key] && uniforms[key]===ground[key],key);
+  }
+  // Curvature affects fog distance. Cloud coverage must use the unprojected altitude.
+  const atmosphere=shader=>shader.slice(shader.indexOf('vec3 ray;',shader.indexOf('void main()')),shader.lastIndexOf('}')).replace(/\s/g,'');
+  const fragment=atmosphere(mesh.material.fragmentShader);
+  assert.ok(fragment.includes('projected.y-=dot(p.xz,p.xz)'));
+  assert.ok(fragment.includes('cloudTop+80.*(cloud.a-.5)-p.y'));
+  assert.equal(fragment,atmosphere(terrain.material.fragmentShader));
+  assert.ok(mesh.material.depthTest && mesh.material.depthWrite && mesh.material.alphaToCoverage);
+  assert.equal(mesh.material.blendSrcAlpha,ZeroFactor);
+  assert.equal(mesh.material.blendDstAlpha,OneFactor);
 });

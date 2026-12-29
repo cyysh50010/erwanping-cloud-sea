@@ -2,7 +2,7 @@ import * as THREE from '../vendor/three/three.module.js';
 import { platform, earthRadius } from './config.js';
 import { bed, sample, verge } from './rail.js';
 import { smooth } from './weather.js';
-import { lighting, layers } from './terrain.js';
+import { lighting, layers, atmosphere } from './terrain.js';
 import { fogShader, cloudFogShader } from './weather-colors.js';
 import { bakeTrees, random } from './tree-atlas.js';
 
@@ -203,22 +203,17 @@ export function createTrees(renderer, field, eye, quality, uniforms) {
         ${lighting}
         // Skylight comes mostly from above; leaves glow a little against the sun.
         tint*=.62+.38*up.y;
-        float glow=pow(max(0.,dot(-toward,sunDirection)),6.)*sunlight*(1.-overcast);
+        float facing=dot(toward,sunDirection);
+        float clearSun=sunlight*(1.-overcast);
+        float lowSun=(1.-smoothstep(.05,.24,sunDirection.y))*clearSun;
+        float glow=pow(max(0.,-facing),6.)*clearSun;
         vec3 colour=base*(tint*1.15+direct*glow*.22);
+        colour*=mix(vec3(1.),vec3(1.38,1.08,.82),lowSun*max(0.,facing));
+        colour*=1.-.62*lowSun*max(0.,-facing);
         float km=length(p.xz)*.001;
         vec3 haze=mix(airNear,airFar,smoothstep(0.,19.,km));
         gl_FragColor=vec4(mix(sRGBTransferEOTF(vec4(haze,1.)).rgb,colour,exp(-.125*km)),alpha);
-        vec3 delta=p-cameraPosition, ray=normalize(delta);
-        if (fogDensity>0.) gl_FragColor.rgb=applyFog(gl_FragColor.rgb,length(delta),ray);
-        if (amount>0. && p.y<cloudTop+40.) {
-          vec4 cloud=texture2D(sea,gl_FragCoord.xy/screen);
-          float cover=smoothstep(-5.,14.,cloudTop+80.*(cloud.a-.5)-p.y);
-          vec3 seaColor=fogDensity>0. ? foggedCloud(cloud,ray,cameraPosition.y-cloudTop,earth)
-                                    : sRGBTransferEOTF(cloud).rgb;
-          gl_FragColor.rgb=mix(gl_FragColor.rgb,seaColor,cover*amount);
-        }
-        #include <colorspace_fragment>
-        if (overcast>0.) gl_FragColor.rgb+=displayDither(gl_FragCoord.xy);
+        ${atmosphere}
       }`,
   });
   const mesh=new THREE.Mesh(geometry,material);
