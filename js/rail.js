@@ -41,7 +41,7 @@ export function verge(x,z,y,base,floor) {
 }
 
 const [l,r,b,j]=walk, [pitch,length,width]=sleepers;
-export const gravel=`
+export const gravel=trees=>`
   vec2 q=mat2(-${c},-${s},-${s},${c})*p.xz;
   float w=q.x,z=q.y,e=min(${south}.-z,z+${north}.);
   float footprint=fwidth(z);
@@ -58,7 +58,9 @@ export const gravel=`
       gravel=vec3(min(w-${l},${r}-w)<${b}?.4:.06+.22*bar);
       gravel*=1.-.45*(1.-f)*(1.-smoothstep(0.,.022,abs(fract(z/${j}.+.5)-.5)));
     }
-    base=mix(forest,base,smoothstep(13.,21.,length(min(vec2(m,e),0.))));
+    ${trees
+      ? 'base=mix(base,mix(vec3(.10,.135,.045),vec3(.20,.20,.085),smoothstep(.3,.75,mottling+.5*detail)),1.-smoothstep(30.,70.,length(q)));'
+      : 'base=mix(forest,base,smoothstep(13.,21.,length(min(vec2(m,e),0.))));'}
     base=mix(base,gravel,smoothstep(-.27,.27,m+detail*.56)*smoothstep(0.,${end}.,e));
   }`;
 

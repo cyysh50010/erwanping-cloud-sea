@@ -9,7 +9,7 @@ export const layers = [
   { radius: 20000, step: 480 },
 ];
 
-export function createTerrain({ meta, height }, grid = layers, deck = null) {
+export function createTerrain({ meta, height }, grid = layers, deck = null, trees = false) {
   const radius = Math.min(meta.radius, grid.at(-1).radius);
   const positions = [], normals = [], indices = [];
   const vertices = new Map();
@@ -99,12 +99,12 @@ export function createTerrain({ meta, height }, grid = layers, deck = null) {
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
   geometry.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
   geometry.setIndex(indices);
-  const terrain = new THREE.Mesh(geometry, groundMaterial(radius,deck));
+  const terrain = new THREE.Mesh(geometry, groundMaterial(radius,deck,trees));
   if (deck) terrain.add(createRail(deck,road,terrain.material.uniforms,lighting));
   return terrain;
 }
 
-const lighting = `float light = sunlight * max(0., dot(up, sunDirection));
+export const lighting = `float light = sunlight * max(0., dot(up, sunDirection));
         vec3 tint = ambient + light * direct;
         tint += vec3(0.42, 0.63, 1.0) * moonlight * max(0., dot(up, moonDirection));
         if (overcast > 0.) tint = ambient * brightness + (tint - ambient) * (1. - overcast);`;
@@ -127,7 +127,7 @@ function grainTexture() {
   return texture;
 }
 
-function groundMaterial(radius,deck) {
+function groundMaterial(radius,deck,trees) {
   return new THREE.ShaderMaterial({
     uniforms: {
       ...weatherUniforms(),
@@ -179,7 +179,8 @@ function groundMaterial(radius,deck) {
         vec3 forest = mix(vec3(0.105, 0.255, 0.135), vec3(0.026, 0.115, 0.099), pine);
         float rock = smoothstep(0.21, 0.48, 1. - up.y + 0.15 * (mottling - 0.5));
         vec3 base = mix(forest, vec3(0.27, 0.27, 0.245), rock);
-        ${deck ? gravel : ''}
+        ${trees ? 'base=mix(base,vec3(.05,.08,.034),(1.-rock)*(1.-smoothstep(700.,1500.,length(p.xz))));' : ''}
+        ${deck ? gravel(trees) : ''}
         ${lighting}
         vec3 ground = base * tint * (0.43 + 1.14 * mottling + 0.35 * detail);
         float distanceKm = length(p.xz) * 0.001;
@@ -187,7 +188,14 @@ function groundMaterial(radius,deck) {
         vec3 haze = mix(airNear, airFar, smoothstep(0.0, 19.0, distanceKm));
         vec3 air = sRGBTransferEOTF(vec4(haze, 1.)).rgb;
         gl_FragColor = vec4(mix(air, ground, transmission), 1.);
-        vec3 ray;
+        ${atmosphere}
+      }
+    `,
+  });
+}
+
+// Fog and cloud cover must agree at every silhouette.
+export const atmosphere=`vec3 ray;
         if (fogDensity > 0.) {
           vec3 projected = p;
           projected.y -= dot(p.xz, p.xz) / (2. * earth);
@@ -206,8 +214,4 @@ function groundMaterial(radius,deck) {
           gl_FragColor.rgb = mix(gl_FragColor.rgb, seaColor, cover * amount);
         }
         #include <colorspace_fragment>
-        if (overcast > 0.) gl_FragColor.rgb += displayDither(gl_FragCoord.xy);
-      }
-    `,
-  });
-}
+        if (overcast > 0.) gl_FragColor.rgb += displayDither(gl_FragCoord.xy);`;

@@ -3,6 +3,7 @@ import { viewpoint, verticalFov } from './config.js';
 import { decodeTerrain, eyePosition } from './geo.js';
 import { unpackTerrain } from './unpack-terrain.js';
 import { deckFor } from './rail.js';
+import { createTrees, treesEnabled } from './trees.js';
 import { createTerrain } from './terrain.js';
 import { View, attachControls, direction } from './controls.js';
 import { createDebug } from './debug.js';
@@ -51,11 +52,17 @@ async function start() {
   const renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true });
   renderer.setPixelRatio(quality.scale);
   const scene = new THREE.Scene();
-  const terrain = createTerrain(field, quality.grid, deckFor(params, quality));
+  const deck = deckFor(params, quality);
+  const trees = treesEnabled(params, deck);
+  const terrain = createTerrain(field, quality.grid, deck, trees);
   const sun = createSun(terrain);
   const night = createNight(terrain, sun.sky, stars, galaxy, moon, quality);
   scene.add(terrain, sun.sky, sun.mesh, night.points, night.disk);
   const eye = eyePosition(field, viewpoint);
+  if (trees) {
+    scene.add(createTrees(renderer, field, eye, quality, terrain.material.uniforms));
+    renderer.setClearAlpha(1);
+  }
   const clouds = cloudOptions(params);
   const debugEnabled = params.get('debug') === '1';
   const drawClouds = createClouds(scene, terrain, eye, quality.clouds);
