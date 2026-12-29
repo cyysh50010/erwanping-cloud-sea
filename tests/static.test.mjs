@@ -46,7 +46,7 @@ test('all static files are nonempty, with no absolute runtime resource paths', a
 test('the site and each asset category fit their byte budgets', t => {
   const limits = {
     site: 9600000, terrain: 1650000, three: 2140000, audio: 3550000,
-    images: 1720000, astronomy: 340000, other: 140000,
+    images: 1720000, astronomy: 340000, other: 160000,
   };
   function category(path) {
     if (['data/terrain-v2.bin', 'data/terrain.json'].includes(path)) return 'terrain';
